@@ -11,6 +11,6 @@ package com.kosku;
 public class Kosku {
 
     public static void main(String[] args) {
-        System.out.println("Hello World!");
+        System.out.println("KosKu App Ready!");
     }
 }
