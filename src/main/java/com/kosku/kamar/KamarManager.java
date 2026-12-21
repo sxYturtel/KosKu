@@ -3,16 +3,24 @@ package com.kosku.kamar;
 import com.kosku.auth.Penghuni;
 import com.kosku.auth.User;
 import com.kosku.auth.UserManager;
+import com.kosku.util.CsvStorage;
 
 import java.util.ArrayList;
 import java.util.List;
 
 public class KamarManager {
-    private static final String FILE_PATH = "data/kamar.csv";
+    private static final String FILE_DEFAULT = "data/kamar.csv";
+    private final String filePath;
     private List<Kamar> daftarKamar;
     private UserManager userManager;
 
     public KamarManager(UserManager userManager) {
+        this(FILE_DEFAULT, userManager);
+    }
+
+    // versi web: lokasi file ditentukan AppListener
+    public KamarManager(String filePath, UserManager userManager) {
+        this.filePath = filePath;
         this.userManager = userManager;
         this.daftarKamar = new ArrayList<>();
         loadFromCsv();
@@ -98,6 +106,17 @@ public class KamarManager {
         return true;
     }
 
+    // filter daftar kamar berdasarkan tipe ("REGULER" / "VIP"); null atau kosong = semua
+    public synchronized List<Kamar> filterByTipe(String tipe) {
+        List<Kamar> hasil = new ArrayList<>();
+        for (Kamar k : daftarKamar) {
+            if (tipe == null || tipe.isBlank() || k.getTipeKamar().equalsIgnoreCase(tipe)) {
+                hasil.add(k);
+            }
+        }
+        return hasil;
+    }
+
     public synchronized Kamar cariByNomor(String no) {
         if (no == null) return null;
         for (Kamar k : daftarKamar) {
@@ -131,13 +150,13 @@ public class KamarManager {
                 });
             }
         }
-        CsvStorage.writeRows(FILE_PATH,
+        CsvStorage.writeRows(filePath,
                 "tipe;nomorKamar;lantai;hargaDasar;status;kipasAngin;adaAC;kamarMandiDalam;biayaFasilitas;idPenghuni", rows);
     }
 
     public synchronized void loadFromCsv() {
         daftarKamar.clear();
-        List<String[]> rows = CsvStorage.readRows(FILE_PATH);
+        List<String[]> rows = CsvStorage.readRows(filePath);
         for (String[] r : rows) {
             if (r.length < 10) continue;
             String tipe = r[0];

@@ -1,4 +1,4 @@
-package com.kosku.kamar;
+package com.kosku.util;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -8,13 +8,16 @@ import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
 
-// Baca/tulis file CSV sederhana dengan pemisah ';' dan satu baris header.
-final class CsvStorage {
+/**
+ * Baca/tulis file CSV sederhana dengan pemisah ';' dan satu baris header.
+ * Dipakai bersama oleh class manager (KamarManager, TagihanManager).
+ */
+public final class CsvStorage {
     private static final String PEMISAH = ";";
 
     private CsvStorage() {}
 
-    static void writeRows(String pathFile, String header, List<String[]> rows) {
+    public static void writeRows(String pathFile, String header, List<String[]> rows) {
         Path file = Paths.get(pathFile);
         List<String> baris = new ArrayList<>();
         baris.add(header);
@@ -32,7 +35,7 @@ final class CsvStorage {
     }
 
     // baris header dilewati; return list kosong kalau file belum ada
-    static List<String[]> readRows(String pathFile) {
+    public static List<String[]> readRows(String pathFile) {
         Path file = Paths.get(pathFile);
         List<String[]> hasil = new ArrayList<>();
         if (!Files.exists(file)) {
@@ -49,5 +52,10 @@ final class CsvStorage {
             System.err.println("Gagal membaca " + pathFile + ": " + e.getMessage());
         }
         return hasil;
+    }
+
+    // teks bebas (nama, keterangan) dibersihkan supaya tidak merusak format satu-baris-satu-data
+    public static String bersihkan(String s) {
+        return s == null ? "" : s.replace(PEMISAH, ",").replace("\r", " ").replace("\n", " ");
     }
 }

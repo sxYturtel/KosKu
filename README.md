@@ -1,6 +1,6 @@
 # KosKu
 
-Aplikasi web manajemen kos (Java Servlet + JSP, Maven, Tomcat, MySQL).
+Aplikasi web manajemen kos (Java Servlet + JSP, Maven, Tomcat). Data disimpan di file CSV, tanpa database (sesuai proposal).
 
 ## Yang perlu di-install
 
@@ -9,7 +9,6 @@ Aplikasi web manajemen kos (Java Servlet + JSP, Maven, Tomcat, MySQL).
 | JDK | 21 | samakan di semua laptop |
 | Apache NetBeans | 20 ke atas | |
 | Apache Tomcat | 10.1 atau 11 | **jangan Tomcat 9**, karena proyek ini pakai `jakarta.servlet` |
-| MySQL | 8 | bisa lewat XAMPP |
 
 ## Setup di NetBeans
 
@@ -19,14 +18,36 @@ Aplikasi web manajemen kos (Java Servlet + JSP, Maven, Tomcat, MySQL).
 3. **Pilih server untuk proyek**: klik kanan proyek KosKu > Properties > Run > Server: pilih Tomcat tadi.
    Context Path: `/KosKu`.
 4. **Pilih JDK 21**: Properties > Build > Compile > Java Platform: JDK 21.
-5. **Siapkan database**: nyalakan MySQL, lalu jalankan isi `database.sql` (phpMyAdmin > tab SQL > paste > Go).
-   Koneksi default: `localhost:3306`, database `kosku`, user `root`, password kosong.
-   Kalau setelan MySQL kamu beda, isi environment variable `KOSKU_DB_URL`, `KOSKU_DB_USER`, `KOSKU_DB_PASS`.
-6. **Run**: klik kanan proyek > Clean and Build, lalu Run.
+5. **Run**: klik kanan proyek > Clean and Build, lalu Run.
    Browser akan terbuka di `http://localhost:8080/KosKu/` dan langsung diarahkan ke halaman login.
 
 Akun admin bawaan (dibuat otomatis kalau belum ada data): username `admin`, password `admin123`.
-Data user disimpan di folder `kosku-data` di home user (misalnya `C:\Users\<nama>\kosku-data`).
+
+## Penyimpanan data
+
+Semua data disimpan sebagai file CSV di folder `kosku-data` di home user
+(misalnya `C:\Users\<nama>\kosku-data`). Folder dan file dibuat otomatis saat aplikasi pertama jalan.
+
+| File | Dikelola oleh |
+|---|---|
+| `users.csv` | `UserManager` |
+| `kamar.csv` | `KamarManager` |
+| `tagihan.csv`, `pembayaran.csv` | `TagihanManager` |
+| `tiket.csv` | `TiketManager` |
+| `notifikasi.csv` | `NotifikasiManager` |
+
+Hanya class manager yang boleh membaca/menulis file-nya sendiri. Semua manager dibuat sekali di
+`web/AppListener.java` dan diambil servlet lewat `getServletContext().getAttribute(AppListener.XXX_MANAGER)`.
+Untuk mengulang dari data kosong, hapus saja folder `kosku-data`.
+
+## Alur tagihan
+
+1. Admin klik "Buat tagihan bulan ini" → `TagihanManager.buatTagihanBulanan("2026-12")`.
+   Tagihan dibuat untuk setiap kamar yang terisi, nominal dari `Kamar.hitungHargaSewa()`, jatuh tempo tanggal 10.
+2. Lewat jatuh tempo kena denda Rp10.000/hari (maks. 30 hari) → `Tagihan.hitungDenda()`.
+3. Penghuni bayar (Tunai / Transfer Bank +Rp2.500 / E-Wallet +1%) → `bayarTagihan(...)`, status jadi **Menunggu Verifikasi**.
+4. Admin verifikasi → **Lunas**, atau tolak → kembali **Belum Bayar**.
+5. Struk: `Pembayaran.cetakStruk()`.
 
 ## Struktur folder
 
@@ -34,10 +55,10 @@ Data user disimpan di folder `kosku-data` di home user (misalnya `C:\Users\<nama
 src/main/java/com/kosku/
 ├── auth/      User, Admin, Penghuni, UserManager
 ├── kamar/     Kamar, KamarReguler, KamarVIP, KamarManager
-├── tagihan/   Tagihan, Pembayaran, metode bayar, TagihanManager (pakai database)
+├── tagihan/   Tagihan, Pembayaran, metode bayar, TagihanManager
 ├── tiket/     Tiket, Komplain, Layanan, TiketManager
 ├── laporan/   Laporan keuangan & okupansi, Notifikasi
-├── db/        Koneksi ke MySQL
+├── util/      CsvStorage (baca/tulis CSV, dipakai bersama)
 └── web/       Servlet (controller) + AppListener
 src/main/webapp/
 ├── index.jsp
@@ -50,7 +71,8 @@ src/main/webapp/
 
 Contohnya ada di `web/LoginServlet.java` dan `web/BerandaServlet.java`. Polanya:
 
-1. Buat manager modul kamu sekali di `AppListener.contextInitialized`, simpan dengan `ctx.setAttribute(...)`.
+1. Ambil manager modul kamu yang sudah dibuat di `AppListener`, contoh:
+   `(KamarManager) getServletContext().getAttribute(AppListener.KAMAR_MANAGER)`.
 2. Buat class `XxxServlet extends HttpServlet` di package `com.kosku.web` dengan `@WebServlet("/xxx")`.
 3. `doGet`: ambil data dari manager, `req.setAttribute(...)`, lalu forward ke `/WEB-INF/views/xxx.jsp`.
 4. `doPost`: proses form, lalu `resp.sendRedirect(...)` (jangan forward, supaya form tidak terkirim dua kali saat refresh).

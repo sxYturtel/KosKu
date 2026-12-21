@@ -17,10 +17,16 @@ public class Tunai implements PaymentMethod {
         return true;
     }
 
-    public long getKembalian() { return kembalian; }
-
     @Override
-    public String getNama() { return "Tunai"; }
+    public String getNamaMetode() { return "Tunai"; }
+
+    // bayar langsung ke pengelola, tanpa biaya admin
+    @Override
+    public long hitungBiayaAdmin(long jumlah) {
+        return 0;
+    }
+
+    public long getKembalian() { return kembalian; }
 
     @Override
     public String getDetail() {
