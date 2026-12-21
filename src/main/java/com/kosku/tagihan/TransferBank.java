@@ -1,7 +1,7 @@
 package com.kosku.tagihan;
 
 public class TransferBank implements PaymentMethod {
-    public static final long BIAYA_TRANSFER = 2_500;
+    public static final double BIAYA_TRANSFER = 2_500;
 
     private final String namaBank;
     private final String noRekening;
@@ -15,7 +15,7 @@ public class TransferBank implements PaymentMethod {
 
     // simulasi: hanya memeriksa kelengkapan data, tidak terhubung ke bank
     @Override
-    public boolean proses(long jumlah) {
+    public boolean proses(double jumlah) {
         return terisi(namaBank) && terisi(noRekening) && terisi(noReferensi);
     }
 
@@ -28,7 +28,7 @@ public class TransferBank implements PaymentMethod {
 
     // biaya transfer antarbank, tetap berapa pun nominalnya
     @Override
-    public long hitungBiayaAdmin(long jumlah) {
+    public double hitungBiayaAdmin(double jumlah) {
         return BIAYA_TRANSFER;
     }
 

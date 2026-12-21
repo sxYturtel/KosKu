@@ -7,12 +7,12 @@ package com.kosku.tagihan;
  */
 public interface PaymentMethod {
     // return false kalau data pembayaran tidak valid atau uang kurang
-    boolean proses(long jumlah);
+    boolean proses(double jumlah);
 
     String getNamaMetode();
 
     // biaya tambahan yang dibebankan ke penghuni, berbeda tiap metode
-    long hitungBiayaAdmin(long jumlah);
+    double hitungBiayaAdmin(double jumlah);
 
     // keterangan yang disimpan di riwayat pembayaran dan struk
     String getDetail();

@@ -54,7 +54,7 @@ public class TagihanManager {
             }
             daftarTagihan.add(new Tagihan(buatId("T", daftarTagihan.size(), daftarTagihan.stream()
                     .map(Tagihan::getIdTagihan).toList()), p.getIdUser(), p.getNama(), k.getNomorKamar(),
-                    bulan.toString(), Math.round(k.hitungHargaSewa()), jatuhTempo));
+                    bulan.toString(), k.hitungHargaSewa(), jatuhTempo));
             dibuat++;
         }
         if (dibuat > 0) {
@@ -168,7 +168,7 @@ public class TagihanManager {
             LocalDate tgl = t.getTanggalBayarTercatat();
             barisTagihan.add(new String[]{
                     t.getIdTagihan(), t.getIdPenghuni(), CsvStorage.bersihkan(t.getNamaPenghuni()),
-                    t.getNomorKamar(), t.getPeriode(), String.valueOf(t.getNominalSewa()),
+                    t.getNomorKamar(), t.getPeriode(), angka(t.getNominalSewa()),
                     t.getJatuhTempo().toString(), t.getStatus().name(), tgl == null ? "" : tgl.toString()
             });
         }
@@ -179,16 +179,21 @@ public class TagihanManager {
             barisBayar.add(new String[]{
                     b.getIdPembayaran(), b.getTagihan().getIdTagihan(), b.getTanggalBayar().toString(),
                     CsvStorage.bersihkan(b.getMetode()), CsvStorage.bersihkan(b.getDetail()),
-                    String.valueOf(b.getBiayaAdmin()), String.valueOf(b.getTotalDibayar())
+                    angka(b.getBiayaAdmin()), angka(b.getTotalDibayar())
             });
         }
         CsvStorage.writeRows(filePembayaran, HEADER_PEMBAYARAN, barisBayar);
     }
 
+    // tulis nominal tanpa notasi ilmiah, contoh 1500000 bukan 1.5E6
+    private static String angka(double nilai) {
+        return java.math.BigDecimal.valueOf(nilai).stripTrailingZeros().toPlainString();
+    }
+
     private void muat() {
         for (String[] r : CsvStorage.readRows(fileTagihan)) {
             if (r.length < 9) continue; // lewati baris rusak
-            daftarTagihan.add(new Tagihan(r[0], r[1], r[2], r[3], r[4], Long.parseLong(r[5]),
+            daftarTagihan.add(new Tagihan(r[0], r[1], r[2], r[3], r[4], Double.parseDouble(r[5]),
                     LocalDate.parse(r[6]), StatusTagihan.valueOf(r[7]),
                     r[8].isEmpty() ? null : LocalDate.parse(r[8])));
         }
@@ -197,7 +202,7 @@ public class TagihanManager {
             Tagihan t = cariTagihan(r[1]);
             if (t == null) continue;
             riwayat.add(new Pembayaran(r[0], t, LocalDate.parse(r[2]), r[3], r[4],
-                    Long.parseLong(r[5]), Long.parseLong(r[6])));
+                    Double.parseDouble(r[5]), Double.parseDouble(r[6])));
         }
     }
 }
