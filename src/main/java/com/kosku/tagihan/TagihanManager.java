@@ -2,10 +2,18 @@ package com.kosku.tagihan;
 
 import com.kosku.auth.Admin;
 import com.kosku.auth.Penghuni;
+import com.kosku.db.Koneksi;
 import com.kosku.kamar.Kamar;
 import com.kosku.kamar.KamarManager;
 import com.kosku.util.CsvStorage;
+
 import java.nio.file.Paths;
+import java.sql.Connection;
+import java.sql.Date;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Types;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.ArrayList;
@@ -13,7 +21,7 @@ import java.util.List;
 
 /**
  * Mengelola semua tagihan dan riwayat pembayaran.
- * Hanya class ini yang membaca/menulis tagihan.csv dan pembayaran.csv.
+ * Mode web menyimpan ke tabel MySQL (tagihan & pembayaran); mode file CSV dipakai untuk uji console.
  */
 public class TagihanManager {
     public static final int TANGGAL_JATUH_TEMPO = 10;
@@ -27,12 +35,23 @@ public class TagihanManager {
     private final List<Pembayaran> riwayat = new ArrayList<>();
     private final String fileTagihan;
     private final String filePembayaran;
+    private final boolean useDatabase;
     private final KamarManager kamarManager;
 
-    // folderData: folder tempat tagihan.csv dan pembayaran.csv disimpan
+    // Mode web / produksi: tersimpan di database MySQL
+    public TagihanManager(KamarManager kamarManager) {
+        this.fileTagihan = null;
+        this.filePembayaran = null;
+        this.useDatabase = true;
+        this.kamarManager = kamarManager;
+        muat();
+    }
+
+    // Mode file CSV (untuk uji console tanpa MySQL)
     public TagihanManager(String folderData, KamarManager kamarManager) {
         this.fileTagihan = Paths.get(folderData, "tagihan.csv").toString();
         this.filePembayaran = Paths.get(folderData, "pembayaran.csv").toString();
+        this.useDatabase = false;
         this.kamarManager = kamarManager;
         muat();
     }
@@ -52,12 +71,16 @@ public class TagihanManager {
             if (p == null || !p.isAktif() || sudahAdaTagihan(p.getIdUser(), bulan.toString())) {
                 continue;
             }
-            daftarTagihan.add(new Tagihan(buatId("T", daftarTagihan.size(), daftarTagihan.stream()
+            Tagihan baru = new Tagihan(buatId("T", daftarTagihan.size(), daftarTagihan.stream()
                     .map(Tagihan::getIdTagihan).toList()), p.getIdUser(), p.getNama(), k.getNomorKamar(),
-                    bulan.toString(), k.hitungHargaSewa(), jatuhTempo));
+                    bulan.toString(), k.hitungHargaSewa(), jatuhTempo);
+            daftarTagihan.add(baru);
+            if (useDatabase) {
+                upsertTagihanDb(baru);
+            }
             dibuat++;
         }
-        if (dibuat > 0) {
+        if (dibuat > 0 && !useDatabase) {
             simpan();
         }
         return dibuat;
@@ -78,7 +101,12 @@ public class TagihanManager {
             return null;
         }
         riwayat.add(bayar);
-        simpan();
+        if (useDatabase) {
+            upsertTagihanDb(t);
+            upsertPembayaranDb(bayar);
+        } else {
+            simpan();
+        }
         return bayar;
     }
 
@@ -89,7 +117,11 @@ public class TagihanManager {
             return false;
         }
         admin.verifikasiPembayaran(p);
-        simpan();
+        if (useDatabase) {
+            upsertTagihanDb(p.getTagihan());
+        } else {
+            simpan();
+        }
         return true;
     }
 
@@ -101,7 +133,12 @@ public class TagihanManager {
         }
         p.getTagihan().batalkanPembayaran();
         riwayat.remove(p);
-        simpan();
+        if (useDatabase) {
+            hapusPembayaranDb(p.getIdPembayaran());
+            upsertTagihanDb(p.getTagihan());
+        } else {
+            simpan();
+        }
         return true;
     }
 
@@ -163,6 +200,15 @@ public class TagihanManager {
     }
 
     private void simpan() {
+        if (useDatabase) {
+            for (Tagihan t : daftarTagihan) {
+                upsertTagihanDb(t);
+            }
+            for (Pembayaran b : riwayat) {
+                upsertPembayaranDb(b);
+            }
+            return;
+        }
         List<String[]> barisTagihan = new ArrayList<>();
         for (Tagihan t : daftarTagihan) {
             LocalDate tgl = t.getTanggalBayarTercatat();
@@ -191,6 +237,10 @@ public class TagihanManager {
     }
 
     private void muat() {
+        if (useDatabase) {
+            muatDariDb();
+            return;
+        }
         for (String[] r : CsvStorage.readRows(fileTagihan)) {
             if (r.length < 9) continue; // lewati baris rusak
             daftarTagihan.add(new Tagihan(r[0], r[1], r[2], r[3], r[4], Double.parseDouble(r[5]),
@@ -203,6 +253,113 @@ public class TagihanManager {
             if (t == null) continue;
             riwayat.add(new Pembayaran(r[0], t, LocalDate.parse(r[2]), r[3], r[4],
                     Double.parseDouble(r[5]), Double.parseDouble(r[6])));
+        }
+    }
+
+    private void muatDariDb() {
+        String sqlTagihan = "SELECT id_tagihan, id_penghuni, nama_penghuni, nomor_kamar, periode, "
+                + "nominal_sewa, jatuh_tempo, status, tanggal_bayar FROM tagihan ORDER BY id_tagihan";
+        String sqlBayar = "SELECT id_pembayaran, id_tagihan, tanggal_bayar, metode, detail, "
+                + "biaya_admin, total_dibayar FROM pembayaran ORDER BY id_pembayaran";
+        try (Connection c = Koneksi.buka()) {
+            try (PreparedStatement ps = c.prepareStatement(sqlTagihan);
+                 ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    Date tglBayar = rs.getDate("tanggal_bayar");
+                    daftarTagihan.add(new Tagihan(
+                            rs.getString("id_tagihan"), rs.getString("id_penghuni"),
+                            rs.getString("nama_penghuni"), rs.getString("nomor_kamar"),
+                            rs.getString("periode"), rs.getDouble("nominal_sewa"),
+                            rs.getDate("jatuh_tempo").toLocalDate(),
+                            StatusTagihan.valueOf(rs.getString("status")),
+                            tglBayar != null ? tglBayar.toLocalDate() : null));
+                }
+            }
+            try (PreparedStatement ps = c.prepareStatement(sqlBayar);
+                 ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    Tagihan t = cariTagihan(rs.getString("id_tagihan"));
+                    if (t == null) continue;
+                    riwayat.add(new Pembayaran(
+                            rs.getString("id_pembayaran"), t,
+                            rs.getDate("tanggal_bayar").toLocalDate(),
+                            rs.getString("metode"), rs.getString("detail"),
+                            rs.getDouble("biaya_admin"), rs.getDouble("total_dibayar")));
+                }
+            }
+        } catch (SQLException e) {
+            throw new IllegalStateException("Gagal membaca tabel tagihan/pembayaran dari MySQL", e);
+        }
+    }
+
+    private void upsertTagihanDb(Tagihan t) {
+        String sql = """
+                INSERT INTO tagihan (id_tagihan, id_penghuni, nama_penghuni, nomor_kamar, periode, nominal_sewa, jatuh_tempo, status, tanggal_bayar)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON DUPLICATE KEY UPDATE
+                  nama_penghuni = VALUES(nama_penghuni),
+                  nomor_kamar = VALUES(nomor_kamar),
+                  nominal_sewa = VALUES(nominal_sewa),
+                  jatuh_tempo = VALUES(jatuh_tempo),
+                  status = VALUES(status),
+                  tanggal_bayar = VALUES(tanggal_bayar)
+                """;
+        try (Connection c = Koneksi.buka();
+             PreparedStatement ps = c.prepareStatement(sql)) {
+            ps.setString(1, t.getIdTagihan());
+            ps.setString(2, t.getIdPenghuni());
+            ps.setString(3, t.getNamaPenghuni());
+            ps.setString(4, t.getNomorKamar());
+            ps.setString(5, t.getPeriode());
+            ps.setDouble(6, t.getNominalSewa());
+            ps.setDate(7, Date.valueOf(t.getJatuhTempo()));
+            ps.setString(8, t.getStatus().name());
+            LocalDate tgl = t.getTanggalBayarTercatat();
+            if (tgl != null) {
+                ps.setDate(9, Date.valueOf(tgl));
+            } else {
+                ps.setNull(9, Types.DATE);
+            }
+            ps.executeUpdate();
+        } catch (SQLException e) {
+            throw new IllegalStateException("Gagal menyimpan tagihan ke MySQL: " + t.getIdTagihan(), e);
+        }
+    }
+
+    private void upsertPembayaranDb(Pembayaran b) {
+        String sql = """
+                INSERT INTO pembayaran (id_pembayaran, id_tagihan, tanggal_bayar, metode, detail, biaya_admin, total_dibayar)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                ON DUPLICATE KEY UPDATE
+                  tanggal_bayar = VALUES(tanggal_bayar),
+                  metode = VALUES(metode),
+                  detail = VALUES(detail),
+                  biaya_admin = VALUES(biaya_admin),
+                  total_dibayar = VALUES(total_dibayar)
+                """;
+        try (Connection c = Koneksi.buka();
+             PreparedStatement ps = c.prepareStatement(sql)) {
+            ps.setString(1, b.getIdPembayaran());
+            ps.setString(2, b.getTagihan().getIdTagihan());
+            ps.setDate(3, Date.valueOf(b.getTanggalBayar()));
+            ps.setString(4, b.getMetode());
+            ps.setString(5, b.getDetail());
+            ps.setDouble(6, b.getBiayaAdmin());
+            ps.setDouble(7, b.getTotalDibayar());
+            ps.executeUpdate();
+        } catch (SQLException e) {
+            throw new IllegalStateException("Gagal menyimpan pembayaran ke MySQL: " + b.getIdPembayaran(), e);
+        }
+    }
+
+    private void hapusPembayaranDb(String idPembayaran) {
+        String sql = "DELETE FROM pembayaran WHERE id_pembayaran = ?";
+        try (Connection c = Koneksi.buka();
+             PreparedStatement ps = c.prepareStatement(sql)) {
+            ps.setString(1, idPembayaran);
+            ps.executeUpdate();
+        } catch (SQLException e) {
+            throw new IllegalStateException("Gagal menghapus pembayaran dari MySQL: " + idPembayaran, e);
         }
     }
 }
