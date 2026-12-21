@@ -145,10 +145,10 @@ public abstract class BaseServlet extends HttpServlet {
         if (u != null) {
             int belumDibaca = u instanceof Penghuni ? notifikasiManager().getBelumDibaca(u) : 0;
             List<String[]> menu = new ArrayList<>();
+            // tiap item: {label, url, angka badge}; angka badge hanya untuk notifikasi belum dibaca
             for (String label : u.tampilkanMenu()) {
-                String teks = label.equals("Notifikasi") && belumDibaca > 0
-                        ? label + " (" + belumDibaca + ")" : label;
-                menu.add(new String[]{teks, req.getContextPath() + URL_MENU.getOrDefault(label, "/beranda")});
+                String badge = label.equals("Notifikasi") && belumDibaca > 0 ? String.valueOf(belumDibaca) : "";
+                menu.add(new String[]{label, req.getContextPath() + URL_MENU.getOrDefault(label, "/beranda"), badge});
             }
             req.setAttribute("menu", menu);
         }
