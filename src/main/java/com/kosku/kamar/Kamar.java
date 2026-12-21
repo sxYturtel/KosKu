@@ -1,8 +1,10 @@
 package com.kosku.kamar;
 
 import com.kosku.auth.Penghuni;
+import com.kosku.laporan.DataKamar;
 
-public abstract class Kamar {
+// implements DataKamar supaya bisa langsung dipakai LaporanOkupansi
+public abstract class Kamar implements DataKamar {
     private String nomorKamar;
     private int lantai;
     private double hargaDasar;
@@ -29,6 +31,20 @@ public abstract class Kamar {
     public boolean isTersedia() {
         return this.status == StatusKamar.TERSEDIA && this.penghuni == null;
     }
+
+    // ----- DataKamar (dipakai fitur Laporan) -----
+
+    @Override
+    public String getNomor() { return nomorKamar; }
+
+    @Override
+    public String getTipe() { return "VIP".equals(getTipeKamar()) ? "VIP" : "Reguler"; }
+
+    @Override
+    public boolean isTerisi() { return status == StatusKamar.TERISI; }
+
+    @Override
+    public boolean isPerbaikan() { return status == StatusKamar.PERBAIKAN; }
 
     public abstract double hitungHargaSewa();
     public abstract String getFasilitas();
