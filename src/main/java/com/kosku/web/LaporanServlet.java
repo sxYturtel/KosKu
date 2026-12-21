@@ -58,11 +58,16 @@ public class LaporanServlet extends BaseServlet {
         if ("okupansi".equals(jenis)) {
             return new LaporanOkupansi(mulai, akhir, kamarManager().getSemuaKamar());
         }
-        return new LaporanKeuangan(mulai, akhir, tagihanManager().getSemuaTagihan());
+        return new LaporanKeuangan(mulai, akhir,
+                tagihanManager().getSemuaPembayaran(), tagihanManager().getSemuaTagihan());
     }
 
     private void unduh(Laporan laporan, HttpServletResponse resp) throws IOException {
-        Path file = laporan.exportKeFile(Paths.get(folderData(), "laporan", laporan.getNamaFile()));
+        Path file = Paths.get(folderData(), "laporan", laporan.getNamaFile());
+        if (!laporan.exportKeFile(file.toString())) {
+            resp.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Laporan gagal disimpan");
+            return;
+        }
         resp.setContentType("text/plain; charset=UTF-8");
         resp.setHeader("Content-Disposition", "attachment; filename=\"" + laporan.getNamaFile() + "\"");
         resp.setContentLengthLong(Files.size(file));

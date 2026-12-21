@@ -9,8 +9,8 @@ public class Pembayaran {
     private final Tagihan tagihan;
     private final LocalDate tanggalBayar;
     private final String metode;
-    private final long biayaAdmin;
-    private final long totalDibayar;     // total tagihan (sewa + denda) + biaya admin
+    private final double biayaAdmin;
+    private final double totalDibayar;     // total tagihan (sewa + denda) + biaya admin
     private String detail;
     private final PaymentMethod metodeBayar; // null kalau data dibaca dari file
 
@@ -21,7 +21,7 @@ public class Pembayaran {
         this.tanggalBayar = tanggalBayar;
         this.metodeBayar = metodeBayar;
         this.metode = metodeBayar.getNamaMetode();
-        long totalTagihan = tagihan.hitungTotal();
+        double totalTagihan = tagihan.hitungTotal();
         this.biayaAdmin = metodeBayar.hitungBiayaAdmin(totalTagihan);
         this.totalDibayar = totalTagihan + biayaAdmin;
         this.detail = "";
@@ -29,7 +29,7 @@ public class Pembayaran {
 
     // dipakai saat data dibaca dari file
     Pembayaran(String idPembayaran, Tagihan tagihan, LocalDate tanggalBayar, String metode,
-               String detail, long biayaAdmin, long totalDibayar) {
+               String detail, double biayaAdmin, double totalDibayar) {
         this.idPembayaran = idPembayaran;
         this.tagihan = tagihan;
         this.tanggalBayar = tanggalBayar;
@@ -77,7 +77,7 @@ public class Pembayaran {
         return String.format("%-15s: %s%n", label, nilai);
     }
 
-    private static String rupiah(long nilai) {
+    static String rupiah(double nilai) {
         return "Rp" + NumberFormat.getInstance(Locale.forLanguageTag("id-ID")).format(nilai);
     }
 
@@ -86,6 +86,6 @@ public class Pembayaran {
     public LocalDate getTanggalBayar() { return tanggalBayar; }
     public String getMetode() { return metode; }
     public String getDetail() { return detail; }
-    public long getBiayaAdmin() { return biayaAdmin; }
-    public long getTotalDibayar() { return totalDibayar; }
+    public double getBiayaAdmin() { return biayaAdmin; }
+    public double getTotalDibayar() { return totalDibayar; }
 }

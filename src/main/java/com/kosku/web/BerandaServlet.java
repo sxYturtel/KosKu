@@ -33,7 +33,7 @@ public class BerandaServlet extends BaseServlet {
                     .count();
             req.setAttribute("kamarSaya", kamarManager().cariKamarPenghuni(p.getIdUser()));
             req.setAttribute("jumlahBelumBayar", belumBayar.size());
-            req.setAttribute("totalBelumBayar", belumBayar.stream().mapToLong(Tagihan::hitungTotal).sum());
+            req.setAttribute("totalBelumBayar", belumBayar.stream().mapToDouble(Tagihan::hitungTotal).sum());
             req.setAttribute("tiketAktif", tiketAktif);
             req.setAttribute("notifBelumDibaca", notifikasiManager().getBelumDibaca(p));
         } else {

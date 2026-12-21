@@ -38,15 +38,28 @@ public abstract class Laporan {
     /** Jenis laporan, misalnya "Keuangan" atau "Okupansi". */
     public abstract String getJenis();
 
+    /** Menampilkan isi laporan ke console. */
+    public void cetak() {
+        System.out.println(generate());
+    }
+
     /**
      * Menyimpan laporan ke file teks. Pada aplikasi web, path hanya dipakai di sisi server;
      * controller kemudian mengirim file tersebut sebagai unduhan ke browser.
+     * Return false kalau file gagal ditulis.
      */
-    public Path exportKeFile(Path path) throws IOException {
-        if (path.getParent() != null) {
-            Files.createDirectories(path.getParent());
+    public boolean exportKeFile(String path) {
+        try {
+            Path file = Path.of(path);
+            if (file.getParent() != null) {
+                Files.createDirectories(file.getParent());
+            }
+            Files.writeString(file, generate(), StandardCharsets.UTF_8);
+            return true;
+        } catch (IOException | RuntimeException e) {
+            System.err.println("Gagal menyimpan laporan: " + e.getMessage());
+            return false;
         }
-        return Files.writeString(path, generate(), StandardCharsets.UTF_8);
     }
 
     /** Nama file yang disarankan untuk unduhan, misalnya laporan-keuangan_2026-06-01_2026-06-30.txt */
@@ -62,7 +75,7 @@ public abstract class Laporan {
                 + "=".repeat(52) + "\n";
     }
 
-    protected static String rupiah(long nilai) {
+    protected static String rupiah(double nilai) {
         return "Rp" + NumberFormat.getInstance(new Locale("id", "ID")).format(nilai);
     }
 

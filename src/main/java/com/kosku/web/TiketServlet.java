@@ -25,12 +25,12 @@ import java.util.Map;
 public class TiketServlet extends BaseServlet {
 
     // daftar layanan yang bisa diminta beserta biayanya (rupiah)
-    public static final Map<String, Long> HARGA_LAYANAN = new LinkedHashMap<>();
+    public static final Map<String, Double> HARGA_LAYANAN = new LinkedHashMap<>();
     static {
-        HARGA_LAYANAN.put("Kebersihan Kamar", 25_000L);
-        HARGA_LAYANAN.put("Laundry", 30_000L);
-        HARGA_LAYANAN.put("Ganti Sprei", 15_000L);
-        HARGA_LAYANAN.put("Galon Air Minum", 20_000L);
+        HARGA_LAYANAN.put("Kebersihan Kamar", 25_000.0);
+        HARGA_LAYANAN.put("Laundry", 30_000.0);
+        HARGA_LAYANAN.put("Ganti Sprei", 15_000.0);
+        HARGA_LAYANAN.put("Galon Air Minum", 20_000.0);
     }
 
     @Override
@@ -82,7 +82,7 @@ public class TiketServlet extends BaseServlet {
         Tiket t;
         if ("LAYANAN".equals(teks(req, "jenis"))) {
             String layanan = teks(req, "jenisLayanan");
-            Long biaya = HARGA_LAYANAN.get(layanan);
+            Double biaya = HARGA_LAYANAN.get(layanan);
             if (biaya == null) {
                 throw new IllegalArgumentException("Pilih jenis layanan");
             }
