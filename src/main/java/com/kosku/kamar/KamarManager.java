@@ -1,12 +1,8 @@
 package com.kosku.kamar;
 
-import kosku.model.Kamar;
-import kosku.model.KamarReguler;
-import kosku.model.KamarVIP;
-import kosku.model.Penghuni;
-import kosku.model.StatusKamar;
-import kosku.model.User;
-import kosku.storage.CsvStorage;
+import com.kosku.auth.Penghuni;
+import com.kosku.auth.User;
+import com.kosku.auth.UserManager;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -57,15 +53,23 @@ public class KamarManager {
 
     public synchronized boolean assignPenghuni(Kamar k, Penghuni p) {
         if (k == null || p == null) return false;
-        if (!k.isTersedia() || !p.isAktif() || p.getKamar() != null) {
+        if (!k.isTersedia() || !p.isAktif() || cariKamarPenghuni(p.getIdUser()) != null) {
             return false;
         }
         k.setPenghuni(p);
         k.setStatus(StatusKamar.TERISI);
-        p.setKamar(k);
         saveToCsv();
-        userManager.saveToCsv();
         return true;
+    }
+
+    // kamar yang sedang ditempati penghuni ini, null kalau belum punya kamar
+    public synchronized Kamar cariKamarPenghuni(String idPenghuni) {
+        for (Kamar k : daftarKamar) {
+            if (k.getPenghuni() != null && k.getPenghuni().getIdUser().equals(idPenghuni)) {
+                return k;
+            }
+        }
+        return null;
     }
 
     public synchronized void checkOut(Kamar k) {
@@ -77,7 +81,7 @@ public class KamarManager {
         k.setPenghuni(null);
         k.setStatus(StatusKamar.TERSEDIA);
         saveToCsv();
-        userManager.saveToCsv();
+        userManager.simpan();
     }
 
     public synchronized boolean ubahStatus(String no, StatusKamar statusBaru) {
@@ -149,11 +153,9 @@ public class KamarManager {
                 k = new KamarReguler(no, lantai, harga, status, Boolean.parseBoolean(r[5]));
             }
             if (!r[9].isEmpty() && userManager != null) {
-                User u = userManager.findById(r[9]);
-                if (u instanceof Penghuni) {
-                    Penghuni p = (Penghuni) u;
+                User u = userManager.cariById(r[9]);
+                if (u instanceof Penghuni p) {
                     k.setPenghuni(p);
-                    p.setKamar(k);
                 }
             }
             daftarKamar.add(k);

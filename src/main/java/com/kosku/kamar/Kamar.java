@@ -1,5 +1,7 @@
 package com.kosku.kamar;
 
+import com.kosku.auth.Penghuni;
+
 public abstract class Kamar {
     private String nomorKamar;
     private int lantai;
