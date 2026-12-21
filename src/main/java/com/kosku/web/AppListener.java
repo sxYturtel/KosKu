@@ -1,6 +1,7 @@
 package com.kosku.web;
 
 import com.kosku.auth.UserManager;
+import com.kosku.db.DatabaseInit;
 import com.kosku.kamar.KamarManager;
 import com.kosku.laporan.NotifikasiManager;
 import com.kosku.tagihan.TagihanManager;
@@ -9,14 +10,12 @@ import jakarta.servlet.ServletContext;
 import jakarta.servlet.ServletContextEvent;
 import jakarta.servlet.ServletContextListener;
 import jakarta.servlet.annotation.WebListener;
-import java.io.IOException;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 
 /**
  * Dijalankan Tomcat sekali saat aplikasi start.
- * Manager dibuat di sini supaya semua servlet memakai objek yang sama.
- * Servlet lain ambil lewat: (UserManager) getServletContext().getAttribute(AppListener.USER_MANAGER)
+ * Menginisialisasi tabel MySQL dan membuat semua Manager sekali di ServletContext.
  */
 @WebListener
 public class AppListener implements ServletContextListener {
@@ -29,20 +28,28 @@ public class AppListener implements ServletContextListener {
 
     @Override
     public void contextInitialized(ServletContextEvent e) {
-        ServletContext ctx = e.getServletContext();
-        // semua data (CSV) disimpan di satu folder di luar project, supaya tidak hilang saat redeploy
-        Path folderData = Paths.get(System.getProperty("user.home"), "kosku-data");
+        muatSemuaManager(e.getServletContext());
+    }
 
-        UserManager userManager = new UserManager(folderData.resolve("users.csv").toString());
-        KamarManager kamarManager = new KamarManager(folderData.resolve("kamar.csv").toString(), userManager);
-        TagihanManager tagihanManager = new TagihanManager(folderData.toString(), kamarManager);
-        TiketManager tiketManager = new TiketManager(folderData.resolve("tiket.csv").toString(), userManager);
-        NotifikasiManager notifikasiManager;
-        try {
-            notifikasiManager = new NotifikasiManager(folderData.resolve("notifikasi.csv"));
-        } catch (IOException ex) {
-            throw new IllegalStateException("Gagal membaca data notifikasi", ex);
-        }
+    static synchronized void muatSemuaManager(ServletContext ctx) {
+        // Folder sementara untuk export file laporan .txt (diunduh browser)
+        String envDir = System.getenv("KOSKU_DATA_DIR");
+        Path folderData = (envDir != null && !envDir.isBlank())
+                ? Paths.get(envDir.trim())
+                : Paths.get(System.getProperty("user.home"), "kosku-data");
+
+        // Pastikan database & 7 tabel MySQL sudah siap
+        DatabaseInit.inisialisasi();
+
+        UserManager userManager = new UserManager();
+        KamarManager kamarManager = new KamarManager(userManager);
+        TagihanManager tagihanManager = new TagihanManager(kamarManager);
+        TiketManager tiketManager = new TiketManager(userManager);
+        NotifikasiManager notifikasiManager = new NotifikasiManager();
+
+        // Isi data awal otomatis ke MySQL hanya jika tabel kamar masih kosong
+        DemoDataSeeder.seedJikaKosong(userManager, kamarManager,
+                tagihanManager, tiketManager, notifikasiManager);
 
         ctx.setAttribute(FOLDER_DATA, folderData.toString());
         ctx.setAttribute(USER_MANAGER, userManager);
