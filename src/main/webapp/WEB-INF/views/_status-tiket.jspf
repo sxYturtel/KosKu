@@ -1,0 +1,1 @@
+<c:choose><c:when test="${t.status == 'SELESAI'}"><span class="badge hijau">Selesai</span></c:when><c:when test="${t.status == 'DIPROSES'}"><span class="badge kuning">Diproses</span></c:when><c:when test="${t.status == 'DITOLAK'}"><span class="badge merah">Ditolak</span></c:when><c:otherwise><span class="badge abu">Diajukan</span></c:otherwise></c:choose>

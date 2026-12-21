@@ -128,6 +128,15 @@ public class UserManager {
         }
     }
 
+    public User cariById(String idUser) {
+        for (User u : daftarUser) {
+            if (u.getIdUser().equals(idUser)) {
+                return u;
+            }
+        }
+        return null;
+    }
+
     private User cariUsername(String username) {
         for (User u : daftarUser) {
             if (u.getUsername().equals(username)) {
