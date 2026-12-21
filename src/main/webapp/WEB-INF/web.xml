@@ -7,6 +7,10 @@
 
     <!-- servlet didaftarkan lewat anotasi @WebServlet, tidak perlu ditulis di sini -->
 
+    <!-- supaya input huruf non-ASCII dari form terbaca benar -->
+    <request-character-encoding>UTF-8</request-character-encoding>
+    <response-character-encoding>UTF-8</response-character-encoding>
+
     <session-config>
         <session-timeout>30</session-timeout>
     </session-config>

@@ -1,43 +1,36 @@
 package com.kosku.web;
 
 import com.kosku.auth.User;
-import com.kosku.auth.UserManager;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.annotation.WebServlet;
-import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import jakarta.servlet.http.HttpSession;
 import java.io.IOException;
 
-// Contoh pola servlet: GET tampilkan halaman, POST proses form lalu redirect.
+// Pola dasar servlet: GET tampilkan halaman, POST proses form lalu redirect.
 @WebServlet("/login")
-public class LoginServlet extends HttpServlet {
+public class LoginServlet extends BaseServlet {
 
     @Override
     protected void doGet(HttpServletRequest req, HttpServletResponse resp)
             throws ServletException, IOException {
-        req.getRequestDispatcher("/WEB-INF/views/login.jsp").forward(req, resp);
+        if (userLogin(req) != null) {
+            arahkan(req, resp, "/beranda");
+            return;
+        }
+        tampilkan(req, resp, "Login", "login.jsp");
     }
 
     @Override
     protected void doPost(HttpServletRequest req, HttpServletResponse resp)
             throws ServletException, IOException {
-        UserManager userManager = (UserManager) getServletContext().getAttribute(AppListener.USER_MANAGER);
-        User user = userManager.autentikasi(req.getParameter("username"), req.getParameter("password"));
-
+        User user = userManager().autentikasi(teks(req, "username"), req.getParameter("password"));
         if (user == null) {
-            req.setAttribute("error", "Username atau password salah");
-            req.getRequestDispatcher("/WEB-INF/views/login.jsp").forward(req, resp);
+            req.setAttribute("errorLogin", "Username atau password salah");
+            tampilkan(req, resp, "Login", "login.jsp");
             return;
         }
-
-        // buat session baru supaya id session lama tidak bisa dipakai ulang
-        HttpSession lama = req.getSession(false);
-        if (lama != null) {
-            lama.invalidate();
-        }
-        req.getSession(true).setAttribute("user", user);
-        resp.sendRedirect(req.getContextPath() + "/beranda");
+        simpanLogin(req, user);
+        arahkan(req, resp, "/beranda");
     }
 }

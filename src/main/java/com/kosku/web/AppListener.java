@@ -25,6 +25,7 @@ public class AppListener implements ServletContextListener {
     public static final String TAGIHAN_MANAGER = "tagihanManager";
     public static final String TIKET_MANAGER = "tiketManager";
     public static final String NOTIFIKASI_MANAGER = "notifikasiManager";
+    public static final String FOLDER_DATA = "folderData";
 
     @Override
     public void contextInitialized(ServletContextEvent e) {
@@ -43,6 +44,7 @@ public class AppListener implements ServletContextListener {
             throw new IllegalStateException("Gagal membaca data notifikasi", ex);
         }
 
+        ctx.setAttribute(FOLDER_DATA, folderData.toString());
         ctx.setAttribute(USER_MANAGER, userManager);
         ctx.setAttribute(KAMAR_MANAGER, kamarManager);
         ctx.setAttribute(TAGIHAN_MANAGER, tagihanManager);
