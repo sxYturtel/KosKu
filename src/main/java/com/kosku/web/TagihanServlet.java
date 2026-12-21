@@ -121,9 +121,9 @@ public class TagihanServlet extends BaseServlet {
         };
         Pembayaran bayar = tagihanManager().bayarTagihan(t, metode);
         if (bayar == null) {
-            long perluBayar = t.hitungTotal() + metode.hitungBiayaAdmin(t.hitungTotal());
+            double perluBayar = t.hitungTotal() + metode.hitungBiayaAdmin(t.hitungTotal());
             throw new IllegalArgumentException("Pembayaran gagal. Periksa data " + metode.getNamaMetode()
-                    + " (total yang harus dibayar Rp" + String.format("%,d", perluBayar).replace(',', '.') + ")");
+                    + " (total yang harus dibayar Rp" + String.format("%,.0f", perluBayar).replace(',', '.') + ")");
         }
         pesan(req, "Pembayaran terkirim, menunggu verifikasi admin");
         return bayar;

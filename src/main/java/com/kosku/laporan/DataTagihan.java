@@ -10,7 +10,7 @@ import java.time.LocalDate;
 public interface DataTagihan {
     String getIdPenghuni();
     String getNamaPenghuni();
-    long getTotal();                 // total tagihan termasuk denda (Rupiah)
+    double getTotal();                 // total tagihan termasuk denda (Rupiah)
     LocalDate getJatuhTempo();
     boolean isLunas();
     LocalDate getTanggalBayar();     // null jika belum lunas
