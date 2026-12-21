@@ -1,6 +1,8 @@
 package com.kosku.tagihan;
 
 public class TransferBank implements PaymentMethod {
+    public static final long BIAYA_TRANSFER = 2_500;
+
     private final String namaBank;
     private final String noRekening;
     private final String noReferensi;
@@ -22,7 +24,16 @@ public class TransferBank implements PaymentMethod {
     }
 
     @Override
-    public String getNama() { return "Transfer Bank"; }
+    public String getNamaMetode() { return "Transfer Bank"; }
+
+    // biaya transfer antarbank, tetap berapa pun nominalnya
+    @Override
+    public long hitungBiayaAdmin(long jumlah) {
+        return BIAYA_TRANSFER;
+    }
+
+    public String getNamaBank() { return namaBank; }
+    public String getNoRekening() { return noRekening; }
 
     @Override
     public String getDetail() {

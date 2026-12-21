@@ -1,5 +1,9 @@
 package com.kosku.laporan;
 
+import com.kosku.auth.Penghuni;
+import com.kosku.auth.User;
+import com.kosku.auth.UserManager;
+import com.kosku.tagihan.TagihanManager;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -105,6 +109,39 @@ public class NotifikasiManager {
         }
         if (ubah > 0) simpan();
         return ubah;
+    }
+
+    // ---------- Method sesuai class diagram (proposal 4.5) ----------
+    // Memakai method di atas, supaya servlet bisa langsung mengoper objek User/Manager.
+
+    /** Notifikasi personal ke satu penghuni. */
+    public synchronized void kirimNotifikasi(User u, String pesan) throws IOException {
+        if (u == null || pesan == null || pesan.isBlank()) {
+            throw new IllegalArgumentException("Penerima dan isi notifikasi wajib diisi.");
+        }
+        daftar.add(new Notifikasi(idBaru(), u.getIdUser(), JenisNotifikasi.INFO,
+                "Info", pesan.trim(), LocalDateTime.now(), false));
+        simpan();
+    }
+
+    /** Pengingat untuk semua tagihan yang belum lunas, diambil langsung dari TagihanManager. */
+    public synchronized int kirimPengingatTagihan(TagihanManager tm) throws IOException {
+        return kirimPengingatTagihan(tm.getTunggakan());
+    }
+
+    /** Pengumuman ke semua penghuni aktif. */
+    public synchronized int broadcast(String pesan, UserManager um) throws IOException {
+        List<String> idAktif = um.getSemuaPenghuni().stream()
+                .filter(Penghuni::isAktif).map(Penghuni::getIdUser).toList();
+        return kirimPengumuman("Pengumuman", pesan, idAktif);
+    }
+
+    public synchronized List<Notifikasi> getNotifikasi(User u) {
+        return getNotifikasiPenghuni(u.getIdUser());
+    }
+
+    public synchronized int getBelumDibaca(User u) {
+        return hitungBelumDibaca(u.getIdUser());
     }
 
     // ---------- Internal ----------

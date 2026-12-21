@@ -1,0 +1,32 @@
+<%@ page contentType="text/html;charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib prefix="c" uri="jakarta.tags.core" %>
+<%@ taglib prefix="fmt" uri="jakarta.tags.fmt" %>
+<fmt:setLocale value="id_ID"/>
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title><c:out value="${judul}"/> - KosKu</title>
+    <link rel="stylesheet" href="${pageContext.request.contextPath}/css/style.css">
+</head>
+<body>
+<header class="topbar">
+    <div class="isi">
+        <a class="merek" href="${pageContext.request.contextPath}/beranda">KosKu</a>
+        <span class="pengguna">
+            <c:out value="${sessionScope.user.nama}"/> &middot; <c:out value="${sessionScope.user.role}"/>
+        </span>
+    </div>
+</header>
+<nav class="menu">
+    <ul>
+        <c:forEach var="m" items="${menu}">
+            <li><a href="${m[1]}"><c:out value="${m[0]}"/></a></li>
+        </c:forEach>
+    </ul>
+</nav>
+<main>
+    <h1><c:out value="${judul}"/></h1>
+    <c:if test="${not empty pesan}"><div class="pesan"><c:out value="${pesan}"/></div></c:if>
+    <c:if test="${not empty error}"><div class="error"><c:out value="${error}"/></div></c:if>

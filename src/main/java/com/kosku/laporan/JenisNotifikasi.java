@@ -3,7 +3,8 @@ package com.kosku.laporan;
 /** Jenis notifikasi yang dikirim ke penghuni. */
 public enum JenisNotifikasi {
     PENGINGAT_TAGIHAN("Pengingat Tagihan"),
-    PENGUMUMAN("Pengumuman");
+    PENGUMUMAN("Pengumuman"),
+    INFO("Info");               // notifikasi personal ke satu penghuni (kirimNotifikasi)
 
     private final String label;
 

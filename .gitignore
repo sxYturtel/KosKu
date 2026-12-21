@@ -15,3 +15,13 @@ buildNumber.properties
 .project
 # JDT-specific (Eclipse Java Development Tools)
 .classpath
+
+# setelan NetBeans per laptop
+nbproject/private/
+
+# data runtime (csv) hasil uji coba
+/data/
+
+*.class
+Thumbs.db
+.DS_Store
