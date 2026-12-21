@@ -9,7 +9,7 @@ import java.time.temporal.ChronoUnit;
  * Implements DataTagihan supaya bisa langsung dipakai LaporanKeuangan dan NotifikasiManager.
  */
 public class Tagihan implements DataTagihan {
-    public static final long DENDA_PER_HARI = 10_000;
+    public static final double DENDA_PER_HARI = 10_000;
     public static final int MAKS_HARI_DENDA = 30;
 
     private final String idTagihan;
@@ -17,20 +17,20 @@ public class Tagihan implements DataTagihan {
     private final String namaPenghuni;
     private final String nomorKamar;
     private final String periode;        // format YYYY-MM, contoh 2026-12
-    private final long nominalSewa;      // dari Kamar.hitungHargaSewa()
+    private final double nominalSewa;      // dari Kamar.hitungHargaSewa()
     private final LocalDate jatuhTempo;
     private StatusTagihan status;
     private LocalDate tanggalBayar;      // diisi saat penghuni membayar, denda berhenti dihitung di tanggal ini
 
     Tagihan(String idTagihan, String idPenghuni, String namaPenghuni, String nomorKamar,
-            String periode, long nominalSewa, LocalDate jatuhTempo) {
+            String periode, double nominalSewa, LocalDate jatuhTempo) {
         this(idTagihan, idPenghuni, namaPenghuni, nomorKamar, periode, nominalSewa, jatuhTempo,
                 StatusTagihan.BELUM_BAYAR, null);
     }
 
     // dipakai saat data dibaca dari file
     Tagihan(String idTagihan, String idPenghuni, String namaPenghuni, String nomorKamar,
-            String periode, long nominalSewa, LocalDate jatuhTempo,
+            String periode, double nominalSewa, LocalDate jatuhTempo,
             StatusTagihan status, LocalDate tanggalBayar) {
         this.idTagihan = idTagihan;
         this.idPenghuni = idPenghuni;
@@ -44,7 +44,7 @@ public class Tagihan implements DataTagihan {
     }
 
     // Rp10.000 per hari lewat jatuh tempo, paling banyak 30 hari
-    public long hitungDenda() {
+    public double hitungDenda() {
         LocalDate patokan = tanggalBayar != null ? tanggalBayar : LocalDate.now();
         long hariTelat = ChronoUnit.DAYS.between(jatuhTempo, patokan);
         if (hariTelat <= 0) {
@@ -53,7 +53,7 @@ public class Tagihan implements DataTagihan {
         return Math.min(hariTelat, MAKS_HARI_DENDA) * DENDA_PER_HARI;
     }
 
-    public long hitungTotal() {
+    public double hitungTotal() {
         return nominalSewa + hitungDenda();
     }
 
@@ -85,7 +85,7 @@ public class Tagihan implements DataTagihan {
     public String getIdTagihan() { return idTagihan; }
     public String getNomorKamar() { return nomorKamar; }
     public String getPeriode() { return periode; }
-    public long getNominalSewa() { return nominalSewa; }
+    public double getNominalSewa() { return nominalSewa; }
 
     // ----- DataTagihan (dipakai fitur Laporan & Notifikasi) -----
 
@@ -96,7 +96,7 @@ public class Tagihan implements DataTagihan {
     public String getNamaPenghuni() { return namaPenghuni; }
 
     @Override
-    public long getTotal() { return hitungTotal(); }
+    public double getTotal() { return hitungTotal(); }
 
     @Override
     public LocalDate getJatuhTempo() { return jatuhTempo; }

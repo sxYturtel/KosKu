@@ -1,15 +1,15 @@
 package com.kosku.tagihan;
 
 public class Tunai implements PaymentMethod {
-    private final long uangDiterima;
-    private long kembalian;
+    private final double uangDiterima;
+    private double kembalian;
 
-    public Tunai(long uangDiterima) {
+    public Tunai(double uangDiterima) {
         this.uangDiterima = uangDiterima;
     }
 
     @Override
-    public boolean proses(long jumlah) {
+    public boolean proses(double jumlah) {
         if (uangDiterima < jumlah) {
             return false;
         }
@@ -22,14 +22,14 @@ public class Tunai implements PaymentMethod {
 
     // bayar langsung ke pengelola, tanpa biaya admin
     @Override
-    public long hitungBiayaAdmin(long jumlah) {
+    public double hitungBiayaAdmin(double jumlah) {
         return 0;
     }
 
-    public long getKembalian() { return kembalian; }
+    public double getKembalian() { return kembalian; }
 
     @Override
     public String getDetail() {
-        return "Diterima Rp" + uangDiterima + " kembalian Rp" + kembalian;
+        return "Diterima " + Pembayaran.rupiah(uangDiterima) + " kembalian " + Pembayaran.rupiah(kembalian);
     }
 }
