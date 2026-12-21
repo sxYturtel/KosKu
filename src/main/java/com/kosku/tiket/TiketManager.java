@@ -2,11 +2,18 @@ package com.kosku.tiket;
 
 import com.kosku.auth.Penghuni;
 import com.kosku.auth.UserManager;
+import com.kosku.db.Koneksi;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.sql.Connection;
+import java.sql.Date;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Types;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
@@ -15,11 +22,21 @@ import java.util.List;
 public class TiketManager {
     private final List<Tiket> daftarTiket = new ArrayList<>();
     private final Path fileData;
+    private final boolean useDatabase;
     private final UserManager userManager;
 
-    // userManager dipakai untuk mencari Penghuni pemilik tiket saat data dibaca dari file
+    // Mode web / produksi: tersimpan di database MySQL
+    public TiketManager(UserManager userManager) {
+        this.fileData = null;
+        this.useDatabase = true;
+        this.userManager = userManager;
+        muat();
+    }
+
+    // Mode file CSV (untuk uji console tanpa MySQL)
     public TiketManager(String pathFile, UserManager userManager) {
         this.fileData = Paths.get(pathFile);
+        this.useDatabase = false;
         this.userManager = userManager;
         muat();
     }
@@ -36,7 +53,11 @@ public class TiketManager {
             throw new IllegalArgumentException("Penghuni sudah tidak aktif, tidak bisa membuat tiket");
         }
         daftarTiket.add(t);
-        simpan();
+        if (useDatabase) {
+            upsertTiketDb(t);
+        } else {
+            simpan();
+        }
     }
 
     // riwayat tiket satu penghuni, terbaru di atas
@@ -71,7 +92,11 @@ public class TiketManager {
             return false;
         }
         t.updateStatus(s);
-        simpan();
+        if (useDatabase) {
+            upsertTiketDb(t);
+        } else {
+            simpan();
+        }
         return true;
     }
 
@@ -82,7 +107,11 @@ public class TiketManager {
             return "Tiket " + id + " tidak ditemukan";
         }
         String hasil = t.prosesTiket();
-        simpan();
+        if (useDatabase) {
+            upsertTiketDb(t);
+        } else {
+            simpan();
+        }
         return hasil;
     }
 
@@ -113,6 +142,12 @@ public class TiketManager {
     }
 
     public synchronized void simpan() {
+        if (useDatabase) {
+            for (Tiket t : daftarTiket) {
+                upsertTiketDb(t);
+            }
+            return;
+        }
         List<String> baris = new ArrayList<>();
         for (Tiket t : daftarTiket) {
             baris.add(t.toCsv());
@@ -128,6 +163,10 @@ public class TiketManager {
     }
 
     private void muat() {
+        if (useDatabase) {
+            muatDariDb();
+            return;
+        }
         if (!Files.exists(fileData)) {
             return;
         }
@@ -145,6 +184,83 @@ public class TiketManager {
             }
         } catch (IOException e) {
             System.err.println("Gagal membaca data tiket: " + e.getMessage());
+        }
+    }
+
+    private void muatDariDb() {
+        String sql = "SELECT id_tiket, jenis, id_penghuni, deskripsi, tanggal_buat, status, "
+                + "lokasi, tingkat_kerusakan, jenis_layanan, biaya, jadwal FROM tiket ORDER BY id_tiket";
+        try (Connection c = Koneksi.buka();
+             PreparedStatement ps = c.prepareStatement(sql);
+             ResultSet rs = ps.executeQuery()) {
+            while (rs.next()) {
+                Penghuni pengaju = cariPenghuni(rs.getString("id_penghuni"));
+                if (pengaju == null) continue;
+                String id = rs.getString("id_tiket");
+                String jenis = rs.getString("jenis");
+                String deskripsi = rs.getString("deskripsi");
+                LocalDate tanggal = rs.getDate("tanggal_buat").toLocalDate();
+                StatusTiket status = StatusTiket.valueOf(rs.getString("status"));
+                if ("KOMPLAIN".equals(jenis)) {
+                    daftarTiket.add(new KomplainKerusakan(id, pengaju, deskripsi, tanggal, status,
+                            rs.getString("lokasi"), rs.getInt("tingkat_kerusakan")));
+                } else if ("LAYANAN".equals(jenis)) {
+                    Date jadwal = rs.getDate("jadwal");
+                    daftarTiket.add(new PermintaanLayanan(id, pengaju, deskripsi, tanggal, status,
+                            rs.getString("jenis_layanan"), rs.getDouble("biaya"),
+                            jadwal != null ? jadwal.toLocalDate() : tanggal));
+                }
+            }
+        } catch (SQLException e) {
+            throw new IllegalStateException("Gagal membaca tabel tiket dari MySQL", e);
+        }
+    }
+
+    private void upsertTiketDb(Tiket t) {
+        String sql = """
+                INSERT INTO tiket (id_tiket, jenis, id_penghuni, deskripsi, tanggal_buat, status, lokasi, tingkat_kerusakan, jenis_layanan, biaya, jadwal)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON DUPLICATE KEY UPDATE
+                  deskripsi = VALUES(deskripsi),
+                  status = VALUES(status),
+                  lokasi = VALUES(lokasi),
+                  tingkat_kerusakan = VALUES(tingkat_kerusakan),
+                  jenis_layanan = VALUES(jenis_layanan),
+                  biaya = VALUES(biaya),
+                  jadwal = VALUES(jadwal)
+                """;
+        try (Connection c = Koneksi.buka();
+             PreparedStatement ps = c.prepareStatement(sql)) {
+            ps.setString(1, t.getIdTiket());
+            ps.setString(3, t.getPengaju().getIdUser());
+            ps.setString(4, t.getDeskripsi());
+            ps.setDate(5, Date.valueOf(t.getTanggalBuat()));
+            ps.setString(6, t.getStatus().name());
+            if (t instanceof KomplainKerusakan kk) {
+                ps.setString(2, "KOMPLAIN");
+                ps.setString(7, kk.getLokasi());
+                ps.setInt(8, kk.getTingkatKerusakan());
+                ps.setNull(9, Types.VARCHAR);
+                ps.setNull(10, Types.DECIMAL);
+                ps.setNull(11, Types.DATE);
+            } else if (t instanceof PermintaanLayanan pl) {
+                ps.setString(2, "LAYANAN");
+                ps.setNull(7, Types.VARCHAR);
+                ps.setNull(8, Types.INTEGER);
+                ps.setString(9, pl.getJenisLayanan());
+                ps.setDouble(10, pl.getBiaya());
+                ps.setDate(11, Date.valueOf(pl.getJadwal()));
+            } else {
+                ps.setString(2, "LAINNYA");
+                ps.setNull(7, Types.VARCHAR);
+                ps.setNull(8, Types.INTEGER);
+                ps.setNull(9, Types.VARCHAR);
+                ps.setNull(10, Types.DECIMAL);
+                ps.setNull(11, Types.DATE);
+            }
+            ps.executeUpdate();
+        } catch (SQLException e) {
+            throw new IllegalStateException("Gagal menyimpan tiket ke MySQL: " + t.getIdTiket(), e);
         }
     }
 

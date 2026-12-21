@@ -18,6 +18,7 @@ buildNumber.properties
 
 # setelan NetBeans per laptop
 nbproject/private/
+nb-configuration.xml
 
 # data runtime (csv) hasil uji coba
 /data/

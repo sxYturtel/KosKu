@@ -3,11 +3,18 @@ package com.kosku.laporan;
 import com.kosku.auth.Penghuni;
 import com.kosku.auth.User;
 import com.kosku.auth.UserManager;
+import com.kosku.db.Koneksi;
 import com.kosku.tagihan.TagihanManager;
+
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Timestamp;
 import java.text.NumberFormat;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -17,17 +24,26 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Mengelola semua notifikasi. Hanya class ini yang membaca/menulis file notifikasi (CSV),
- * supaya data tetap konsisten saat diakses banyak pengguna. Method dibuat synchronized
- * karena beberapa request web dapat berjalan bersamaan.
+ * Mengelola semua notifikasi. Mode web menyimpan ke tabel MySQL (notifikasi);
+ * mode file CSV dipakai untuk uji console. Method synchronized untuk akses multi-user web.
  */
 public class NotifikasiManager {
     private final Path fileData;
+    private final boolean useDatabase;
     private final List<Notifikasi> daftar = new ArrayList<>();
     private int counterId = 0;
 
+    // Mode web / produksi: tersimpan di database MySQL
+    public NotifikasiManager() {
+        this.fileData = null;
+        this.useDatabase = true;
+        muatDariDb();
+    }
+
+    // Mode file CSV (untuk uji console tanpa MySQL)
     public NotifikasiManager(Path fileData) throws IOException {
         this.fileData = fileData;
+        this.useDatabase = false;
         muat();
     }
 
@@ -39,11 +55,18 @@ public class NotifikasiManager {
             throw new IllegalArgumentException("Judul dan isi pengumuman wajib diisi.");
         }
         LocalDateTime sekarang = LocalDateTime.now();
+        List<Notifikasi> baru = new ArrayList<>();
         for (String idPenghuni : semuaIdPenghuni) {
-            daftar.add(new Notifikasi(idBaru(), idPenghuni, JenisNotifikasi.PENGUMUMAN,
-                    judul.trim(), pesan.trim(), sekarang, false));
+            Notifikasi n = new Notifikasi(idBaru(), idPenghuni, JenisNotifikasi.PENGUMUMAN,
+                    judul.trim(), pesan.trim(), sekarang, false);
+            daftar.add(n);
+            baru.add(n);
         }
-        simpan();
+        if (useDatabase) {
+            for (Notifikasi n : baru) upsertNotifDb(n);
+        } else {
+            simpan();
+        }
         return semuaIdPenghuni.size();
     }
 
@@ -54,18 +77,27 @@ public class NotifikasiManager {
     public synchronized int kirimPengingatTagihan(List<? extends DataTagihan> daftarTagihan) throws IOException {
         int terkirim = 0;
         LocalDateTime sekarang = LocalDateTime.now();
-        NumberFormat nf = NumberFormat.getInstance(new Locale("id", "ID"));
+        NumberFormat nf = NumberFormat.getInstance(Locale.forLanguageTag("id-ID"));
+        List<Notifikasi> baru = new ArrayList<>();
         for (DataTagihan t : daftarTagihan) {
             if (t.isLunas()) continue;
             String judul = "Tagihan jatuh tempo " + t.getJatuhTempo();
             if (sudahAdaHariIni(t.getIdPenghuni(), judul)) continue;
             String pesan = "Halo " + t.getNamaPenghuni() + ", tagihan kos sebesar Rp" + nf.format(t.getTotal())
                     + " jatuh tempo pada " + t.getJatuhTempo() + ". Mohon segera lakukan pembayaran.";
-            daftar.add(new Notifikasi(idBaru(), t.getIdPenghuni(), JenisNotifikasi.PENGINGAT_TAGIHAN,
-                    judul, pesan, sekarang, false));
+            Notifikasi n = new Notifikasi(idBaru(), t.getIdPenghuni(), JenisNotifikasi.PENGINGAT_TAGIHAN,
+                    judul, pesan, sekarang, false);
+            daftar.add(n);
+            baru.add(n);
             terkirim++;
         }
-        if (terkirim > 0) simpan();
+        if (terkirim > 0) {
+            if (useDatabase) {
+                for (Notifikasi n : baru) upsertNotifDb(n);
+            } else {
+                simpan();
+            }
+        }
         return terkirim;
     }
 
@@ -91,7 +123,11 @@ public class NotifikasiManager {
             if (n.getId().equals(idNotifikasi) && n.getIdPenghuni().equals(idPenghuni)) {
                 if (!n.isSudahDibaca()) {
                     n.tandaiDibaca();
-                    simpan();
+                    if (useDatabase) {
+                        upsertNotifDb(n);
+                    } else {
+                        simpan();
+                    }
                 }
                 return true;
             }
@@ -104,24 +140,31 @@ public class NotifikasiManager {
         for (Notifikasi n : daftar) {
             if (n.getIdPenghuni().equals(idPenghuni) && !n.isSudahDibaca()) {
                 n.tandaiDibaca();
+                if (useDatabase) {
+                    upsertNotifDb(n);
+                }
                 ubah++;
             }
         }
-        if (ubah > 0) simpan();
+        if (ubah > 0 && !useDatabase) simpan();
         return ubah;
     }
 
     // ---------- Method sesuai class diagram (proposal 4.5) ----------
-    // Memakai method di atas, supaya servlet bisa langsung mengoper objek User/Manager.
 
     /** Notifikasi personal ke satu penghuni. */
     public synchronized void kirimNotifikasi(User u, String pesan) throws IOException {
         if (u == null || pesan == null || pesan.isBlank()) {
             throw new IllegalArgumentException("Penerima dan isi notifikasi wajib diisi.");
         }
-        daftar.add(new Notifikasi(idBaru(), u.getIdUser(), JenisNotifikasi.INFO,
-                "Info", pesan.trim(), LocalDateTime.now(), false));
-        simpan();
+        Notifikasi n = new Notifikasi(idBaru(), u.getIdUser(), JenisNotifikasi.INFO,
+                "Info", pesan.trim(), LocalDateTime.now(), false);
+        daftar.add(n);
+        if (useDatabase) {
+            upsertNotifDb(n);
+        } else {
+            simpan();
+        }
     }
 
     /** Pengingat untuk semua tagihan yang belum lunas, diambil langsung dari TagihanManager. */
@@ -156,6 +199,52 @@ public class NotifikasiManager {
 
     private String idBaru() {
         return "N" + String.format("%04d", ++counterId);
+    }
+
+    private void muatDariDb() {
+        String sql = "SELECT id_notif, id_user, jenis, judul, pesan, waktu, sudah_dibaca "
+                + "FROM notifikasi ORDER BY id_notif";
+        try (Connection c = Koneksi.buka();
+             PreparedStatement ps = c.prepareStatement(sql);
+             ResultSet rs = ps.executeQuery()) {
+            while (rs.next()) {
+                String id = rs.getString("id_notif");
+                Timestamp ts = rs.getTimestamp("waktu");
+                daftar.add(new Notifikasi(
+                        id, rs.getString("id_user"),
+                        JenisNotifikasi.valueOf(rs.getString("jenis")),
+                        rs.getString("judul"), rs.getString("pesan"),
+                        ts != null ? ts.toLocalDateTime() : LocalDateTime.now(),
+                        rs.getBoolean("sudah_dibaca")));
+                try {
+                    counterId = Math.max(counterId, Integer.parseInt(id.substring(1)));
+                } catch (NumberFormatException | StringIndexOutOfBoundsException ignored) {}
+            }
+        } catch (SQLException e) {
+            throw new IllegalStateException("Gagal membaca tabel notifikasi dari MySQL", e);
+        }
+    }
+
+    private void upsertNotifDb(Notifikasi n) {
+        String sql = """
+                INSERT INTO notifikasi (id_notif, id_user, jenis, judul, pesan, waktu, sudah_dibaca)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                ON DUPLICATE KEY UPDATE
+                  sudah_dibaca = VALUES(sudah_dibaca)
+                """;
+        try (Connection c = Koneksi.buka();
+             PreparedStatement ps = c.prepareStatement(sql)) {
+            ps.setString(1, n.getId());
+            ps.setString(2, n.getIdPenghuni());
+            ps.setString(3, n.getJenis().name());
+            ps.setString(4, n.getJudul());
+            ps.setString(5, n.getPesan());
+            ps.setTimestamp(6, Timestamp.valueOf(n.getWaktu()));
+            ps.setBoolean(7, n.isSudahDibaca());
+            ps.executeUpdate();
+        } catch (SQLException e) {
+            throw new IllegalStateException("Gagal menyimpan notifikasi ke MySQL: " + n.getId(), e);
+        }
     }
 
     private void simpan() throws IOException {
