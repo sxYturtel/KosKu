@@ -174,7 +174,7 @@ public class UserManager {
 
     private void muatDariDb() {
         String sql = "SELECT id_user, role, nama, username, password, no_hp, kode_admin, "
-                + "tanggal_masuk, tanggal_keluar, status_aktif FROM users ORDER BY id_user";
+                + "tanggal_masuk, tanggal_keluar, durasi_bulan, status_aktif FROM users ORDER BY id_user";
         try (Connection c = Koneksi.buka();
              PreparedStatement ps = c.prepareStatement(sql);
              ResultSet rs = ps.executeQuery()) {
@@ -188,12 +188,15 @@ public class UserManager {
                 } else if ("PENGHUNI".equals(role)) {
                     Date masuk = rs.getDate("tanggal_masuk");
                     Date keluar = rs.getDate("tanggal_keluar");
+                    int durasi = rs.getInt("durasi_bulan");
+                    if (durasi <= 0) durasi = 12;
                     daftarUser.add(new Penghuni(
                             rs.getString("id_user"), rs.getString("nama"),
                             rs.getString("username"), rs.getString("password"),
                             rs.getString("no_hp"),
                             masuk != null ? masuk.toLocalDate() : LocalDate.now(),
                             keluar != null ? keluar.toLocalDate() : null,
+                            durasi,
                             rs.getBoolean("status_aktif")));
                 }
             }
@@ -204,8 +207,8 @@ public class UserManager {
 
     private void upsertUserDb(User u) {
         String sql = """
-                INSERT INTO users (id_user, role, nama, username, password, no_hp, kode_admin, tanggal_masuk, tanggal_keluar, status_aktif)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                INSERT INTO users (id_user, role, nama, username, password, no_hp, kode_admin, tanggal_masuk, tanggal_keluar, durasi_bulan, status_aktif)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON DUPLICATE KEY UPDATE
                   nama = VALUES(nama),
                   username = VALUES(username),
@@ -214,6 +217,7 @@ public class UserManager {
                   kode_admin = VALUES(kode_admin),
                   tanggal_masuk = VALUES(tanggal_masuk),
                   tanggal_keluar = VALUES(tanggal_keluar),
+                  durasi_bulan = VALUES(durasi_bulan),
                   status_aktif = VALUES(status_aktif)
                 """;
         try (Connection c = Koneksi.buka();
@@ -228,7 +232,8 @@ public class UserManager {
                 ps.setString(7, a.getKodeAdmin());
                 ps.setNull(8, Types.DATE);
                 ps.setNull(9, Types.DATE);
-                ps.setBoolean(10, true);
+                ps.setInt(10, 12);
+                ps.setBoolean(11, true);
             } else if (u instanceof Penghuni p) {
                 ps.setNull(7, Types.VARCHAR);
                 ps.setDate(8, Date.valueOf(p.getTanggalMasuk()));
@@ -237,12 +242,14 @@ public class UserManager {
                 } else {
                     ps.setNull(9, Types.DATE);
                 }
-                ps.setBoolean(10, p.isAktif());
+                ps.setInt(10, p.getDurasiBulan());
+                ps.setBoolean(11, p.isAktif());
             } else {
                 ps.setNull(7, Types.VARCHAR);
                 ps.setNull(8, Types.DATE);
                 ps.setNull(9, Types.DATE);
-                ps.setBoolean(10, true);
+                ps.setInt(10, 12);
+                ps.setBoolean(11, true);
             }
             ps.executeUpdate();
         } catch (SQLException e) {

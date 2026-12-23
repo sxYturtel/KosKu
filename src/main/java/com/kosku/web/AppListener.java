@@ -38,18 +38,32 @@ public class AppListener implements ServletContextListener {
                 ? Paths.get(envDir.trim())
                 : Paths.get(System.getProperty("user.home"), "kosku-data");
 
-        // Pastikan database & 7 tabel MySQL sudah siap
+        // Pastikan database & semua tabel MySQL sudah siap
         DatabaseInit.inisialisasi();
 
+        sinkronkanDariDb(ctx, folderData, true);
+    }
+
+    /** Muat ulang semua Manager dari MySQL agar data di memori selalu sinkron dengan FK CASCADE. */
+    static synchronized void sinkronkanDariDb(ServletContext ctx) {
+        String folder = (String) ctx.getAttribute(FOLDER_DATA);
+        Path folderData = folder != null
+                ? Paths.get(folder)
+                : Paths.get(System.getProperty("user.home"), "kosku-data");
+        sinkronkanDariDb(ctx, folderData, false);
+    }
+
+    private static void sinkronkanDariDb(ServletContext ctx, Path folderData, boolean bolehSeed) {
         UserManager userManager = new UserManager();
         KamarManager kamarManager = new KamarManager(userManager);
         TagihanManager tagihanManager = new TagihanManager(kamarManager);
         TiketManager tiketManager = new TiketManager(userManager);
         NotifikasiManager notifikasiManager = new NotifikasiManager();
 
-        // Isi data awal otomatis ke MySQL hanya jika tabel kamar masih kosong
-        DemoDataSeeder.seedJikaKosong(userManager, kamarManager,
-                tagihanManager, tiketManager, notifikasiManager);
+        if (bolehSeed) {
+            DemoDataSeeder.seedJikaKosong(userManager, kamarManager,
+                    tagihanManager, tiketManager, notifikasiManager);
+        }
 
         ctx.setAttribute(FOLDER_DATA, folderData.toString());
         ctx.setAttribute(USER_MANAGER, userManager);
