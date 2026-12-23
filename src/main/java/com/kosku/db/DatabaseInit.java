@@ -1,11 +1,13 @@
 package com.kosku.db;
 
 import java.sql.Connection;
+import java.sql.DatabaseMetaData;
+import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 
 /**
- * Membuat database (khusus localhost/XAMPP) dan 7 tabel KosKu secara otomatis saat aplikasi start.
+ * Membuat database (khusus localhost/XAMPP) dan semua tabel KosKu secara otomatis saat aplikasi start.
  */
 public final class DatabaseInit {
     private DatabaseInit() {}
@@ -27,9 +29,15 @@ public final class DatabaseInit {
                       kode_admin      VARCHAR(40)  NULL,
                       tanggal_masuk   DATE         NULL,
                       tanggal_keluar  DATE         NULL,
+                      durasi_bulan    INT          NOT NULL DEFAULT 12,
                       status_aktif    BOOLEAN      NOT NULL DEFAULT TRUE
                     ) ENGINE=InnoDB
                     """);
+
+            // Migrasi otomatis bila tabel users lama belum punya kolom durasi_bulan
+            if (!adaKolom(c, "users", "durasi_bulan")) {
+                st.executeUpdate("ALTER TABLE users ADD COLUMN durasi_bulan INT NOT NULL DEFAULT 12 AFTER tanggal_keluar");
+            }
 
             st.executeUpdate("""
                     CREATE TABLE IF NOT EXISTS kamar (
@@ -126,6 +134,39 @@ public final class DatabaseInit {
                       dibuat_pada TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP
                     ) ENGINE=InnoDB
                     """);
+
+            st.executeUpdate("""
+                    CREATE TABLE IF NOT EXISTS layanan_katalog (
+                      id        VARCHAR(30)    PRIMARY KEY,
+                      nama      VARCHAR(120)   NOT NULL,
+                      harga     DECIMAL(14, 2) NOT NULL DEFAULT 0,
+                      estimasi  VARCHAR(120)   DEFAULT '',
+                      icon      VARCHAR(30)    DEFAULT 'spark',
+                      aktif     BOOLEAN        NOT NULL DEFAULT TRUE,
+                      urutan    INT            NOT NULL DEFAULT 1
+                    ) ENGINE=InnoDB
+                    """);
+
+            st.executeUpdate("""
+                    CREATE TABLE IF NOT EXISTS metode_pembayaran (
+                      id          VARCHAR(30)    PRIMARY KEY,
+                      nama        VARCHAR(100)   NOT NULL,
+                      short_name  VARCHAR(60)    NOT NULL,
+                      detail      VARCHAR(255)   DEFAULT '',
+                      tipe_biaya  VARCHAR(20)    NOT NULL DEFAULT 'FLAT',
+                      biaya_nilai DECIMAL(14, 4) NOT NULL DEFAULT 0,
+                      biaya_min   DECIMAL(14, 2) NOT NULL DEFAULT 0,
+                      aktif       BOOLEAN        NOT NULL DEFAULT TRUE,
+                      urutan      INT            NOT NULL DEFAULT 1
+                    ) ENGINE=InnoDB
+                    """);
+
+            st.executeUpdate("""
+                    CREATE TABLE IF NOT EXISTS kos_settings (
+                      kunci VARCHAR(50)  PRIMARY KEY,
+                      nilai VARCHAR(255) NOT NULL
+                    ) ENGINE=InnoDB
+                    """);
         } catch (SQLException e) {
             throw new IllegalStateException(
                     "Gagal inisialisasi database MySQL (" + Koneksi.getUrl()
@@ -133,7 +174,7 @@ public final class DatabaseInit {
         }
     }
 
-    /** Menghapus semua baris di 7 tabel dengan urutan aman terhadap Foreign Key (untuk reset demo). */
+    /** Menghapus semua baris di semua tabel dengan urutan aman terhadap Foreign Key (untuk reset demo). */
     public static void kosongkanSemuaTabel() {
         try (Connection c = Koneksi.buka();
              Statement st = c.createStatement()) {
@@ -144,15 +185,21 @@ public final class DatabaseInit {
             st.executeUpdate("DELETE FROM kamar");
             st.executeUpdate("DELETE FROM applicants");
             st.executeUpdate("DELETE FROM users");
+            st.executeUpdate("DELETE FROM layanan_katalog");
+            st.executeUpdate("DELETE FROM metode_pembayaran");
+            st.executeUpdate("DELETE FROM kos_settings");
         } catch (SQLException e) {
             throw new IllegalStateException("Gagal mengosongkan tabel MySQL", e);
         }
     }
 
-    /**
-     * Jika URL mengarah ke localhost / 127.0.0.1 (XAMPP), buat database secara otomatis
-     * agar user tidak perlu membuat database manual dulu di phpMyAdmin.
-     */
+    private static boolean adaKolom(Connection c, String tabel, String kolom) throws SQLException {
+        DatabaseMetaData meta = c.getMetaData();
+        try (ResultSet rs = meta.getColumns(c.getCatalog(), null, tabel, kolom)) {
+            return rs.next();
+        }
+    }
+
     private static void pastikanDatabaseLokalAda() {
         String url = Koneksi.getUrl();
         if (!url.contains("localhost") && !url.contains("127.0.0.1")) {
@@ -172,7 +219,6 @@ public final class DatabaseInit {
             st.executeUpdate("CREATE DATABASE IF NOT EXISTS `" + dbName
                     + "` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
         } catch (SQLException e) {
-            // Abaikan bila user DB tidak punya izin CREATE DATABASE; akan dicek saat koneksi utama
             System.err.println("Lewati CREATE DATABASE otomatis: " + e.getMessage());
         }
     }

@@ -38,6 +38,9 @@ final class DemoDataSeeder {
 
     static void seedJikaKosong(UserManager um, KamarManager km,
                                TagihanManager tm, TiketManager tkm, NotifikasiManager nm) {
+        // Pastikan tabel master (katalog layanan, metode bayar, info kos) selalu terisi di SQL
+        seedMasterDataJikaKosong();
+
         if (!km.getSemuaKamar().isEmpty()) {
             return;
         }
@@ -129,6 +132,82 @@ final class DemoDataSeeder {
         // 6. Contoh calon penghuni di tabel MySQL applicants
         seedApplicant("APP-01", "Salsa Maulida", "salsa", "0812-7740-2190", "Mahasiswi S2 • Minat masuk bulan ini");
         seedApplicant("APP-02", "Kevin Pratama", "kevin", "0856-9012-4431", "Karyawan IT • Minat sewa 12 bulan");
+    }
+
+    private static void seedMasterDataJikaKosong() {
+        try (Connection c = Koneksi.buka()) {
+            if (hitungBaris(c, "layanan_katalog") == 0) {
+                String sql = "INSERT IGNORE INTO layanan_katalog (id, nama, harga, estimasi, icon, aktif, urutan) VALUES (?, ?, ?, ?, ?, TRUE, ?)";
+                try (PreparedStatement ps = c.prepareStatement(sql)) {
+                    tambahLayanan(ps, "SRV-LAUNDRY", "Laundry Express (5 kg + Setrika)", 35_000, "Selesai 1 hari", "shirt", 1);
+                    tambahLayanan(ps, "SRV-CLEAN", "Pembersihan Kamar (Deep Clean)", 25_000, "Durasi ~45 menit", "spark", 2);
+                    tambahLayanan(ps, "SRV-BED", "Ganti Sprei & Bedcover", 20_000, "Sprei bersih wangi", "bed", 3);
+                    tambahLayanan(ps, "SRV-WATER", "Isi Ulang Galon Air Mineral", 10_000, "Antar ke pintu kamar", "drop", 4);
+                }
+            }
+            if (hitungBaris(c, "metode_pembayaran") == 0) {
+                String sql = "INSERT IGNORE INTO metode_pembayaran (id, nama, short_name, detail, tipe_biaya, biaya_nilai, biaya_min, aktif, urutan) VALUES (?, ?, ?, ?, ?, ?, ?, TRUE, ?)";
+                try (PreparedStatement ps = c.prepareStatement(sql)) {
+                    tambahMetode(ps, "TRANSFER_BCA", "Transfer Bank (BCA)", "Transfer Bank",
+                            "No. Rek 8820-1145-90 a.n. KosKu Management", "FLAT", 2_500, 0, 1);
+                    tambahMetode(ps, "QRIS", "E-Wallet / QRIS Instan", "E-Wallet",
+                            "GoPay, OVO, DANA, ShopeePay (biaya 1%, min Rp 1.000)", "PERCENT", 0.01, 1_000, 2);
+                    tambahMetode(ps, "TUNAI", "Tunai ke Admin Kos", "Tunai",
+                            "Bayar langsung di meja pengelola Lt. 1 (08:00–20:00 WIB)", "FLAT", 0, 0, 3);
+                }
+            }
+            if (hitungBaris(c, "kos_settings") == 0) {
+                String sql = "INSERT IGNORE INTO kos_settings (kunci, nilai) VALUES (?, ?)";
+                try (PreparedStatement ps = c.prepareStatement(sql)) {
+                    tambahSetting(ps, "nama_kos", "KosKu");
+                    tambahSetting(ps, "tagline", "PORTAL HUNIAN & TAGIHAN");
+                    tambahSetting(ps, "alamat", "Jl. Telekomunikasi No. 1, Bandung");
+                    tambahSetting(ps, "jam_layanan", "08:00–20:00 WIB");
+                    tambahSetting(ps, "bank_nama", "BCA");
+                    tambahSetting(ps, "bank_rekening", "8820-1145-90");
+                    tambahSetting(ps, "bank_pemilik", "KosKu Management");
+                }
+            }
+        } catch (SQLException e) {
+            System.err.println("Gagal mengisi master data MySQL: " + e.getMessage());
+        }
+    }
+
+    private static int hitungBaris(Connection c, String tabel) throws SQLException {
+        try (PreparedStatement ps = c.prepareStatement("SELECT COUNT(*) FROM " + tabel);
+             java.sql.ResultSet rs = ps.executeQuery()) {
+            return rs.next() ? rs.getInt(1) : 0;
+        }
+    }
+
+    private static void tambahLayanan(PreparedStatement ps, String id, String nama, double harga,
+                                      String estimasi, String icon, int urutan) throws SQLException {
+        ps.setString(1, id);
+        ps.setString(2, nama);
+        ps.setDouble(3, harga);
+        ps.setString(4, estimasi);
+        ps.setString(5, icon);
+        ps.setInt(6, urutan);
+        ps.executeUpdate();
+    }
+
+    private static void tambahMetode(PreparedStatement ps, String id, String nama, String shortName,
+                                     String detail, String tipeBiaya, double nilai, double min, int urutan) throws SQLException {
+        ps.setString(1, id);
+        ps.setString(2, nama);
+        ps.setString(3, shortName);
+        ps.setString(4, detail);
+        ps.setString(5, tipeBiaya);
+        ps.setDouble(6, nilai);
+        ps.setDouble(7, min);
+        ps.setInt(8, urutan);
+        ps.executeUpdate();
+    }
+
+    private static void tambahSetting(PreparedStatement ps, String kunci, String nilai) throws SQLException {
+        ps.setString(1, kunci);
+        ps.setString(2, nilai);
+        ps.executeUpdate();
     }
 
     private static void seedApplicant(String id, String nama, String username, String noHp, String catatan) {

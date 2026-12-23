@@ -83,6 +83,8 @@ public class ApiServlet extends BaseServlet {
                 case "/kamar/status" -> handleKamarStatus(req, resp);
                 case "/kamar/assign" -> handleKamarAssign(req, resp);
                 case "/kamar/checkout" -> handleKamarCheckout(req, resp);
+                case "/penghuni/tambah" -> handlePenghuniTambah(req, resp);
+                case "/penghuni/hapus" -> handlePenghuniHapus(req, resp);
 
                 // Tagihan & Pembayaran
                 case "/tagihan/generate" -> handleTagihanGenerate(req, resp);
@@ -265,12 +267,9 @@ public class ApiServlet extends BaseServlet {
         if (admin == null) return;
 
         String roomNo = wajibIsi(req, "roomNo", "Nomor kamar");
-        String nama = wajibIsi(req, "nama", "Nama penghuni");
-        String username = wajibIsi(req, "username", "Username").toLowerCase().replaceAll("[^a-z0-9._]", "");
-        String noHp = teks(req, "noHp").isEmpty() ? "-" : teks(req, "noHp");
         String statusAwal = teks(req, "statusAwal").toUpperCase();
-        String applicantId = teks(req, "applicantId");
         String periode = teks(req, "periode").isEmpty() ? YearMonth.now().toString() : teks(req, "periode");
+        String existingUserId = teks(req, "existingUserId");
 
         Kamar kamar = kamarManager().cariByNomor(roomNo);
         if (kamar == null || !kamar.isTersedia()) {
@@ -278,7 +277,48 @@ public class ApiServlet extends BaseServlet {
             return;
         }
 
-        Penghuni p = new Penghuni(userManager().buatIdPenghuni(), nama, username, "123", noHp);
+        // Jalur 1: menempatkan penghuni aktif yang akunnya sudah dibuat sebelumnya
+        if (!existingUserId.isEmpty()) {
+            User u = userManager().cariById(existingUserId);
+            if (!(u instanceof Penghuni p) || !p.isAktif()) {
+                kirimError(resp, HttpServletResponse.SC_BAD_REQUEST, "Penghuni aktif tidak ditemukan.");
+                return;
+            }
+            if (kamarManager().cariKamarPenghuni(p.getIdUser()) != null) {
+                kirimError(resp, HttpServletResponse.SC_BAD_REQUEST, p.getNama() + " sudah menempati kamar lain.");
+                return;
+            }
+            if (!kamarManager().assignPenghuni(kamar, p)) {
+                kirimError(resp, HttpServletResponse.SC_BAD_REQUEST, "Gagal menempatkan penghuni ke kamar " + roomNo + ".");
+                return;
+            }
+            terbitkanTagihanAwal(admin, p, periode, statusAwal);
+            notifikasiManager().kirimNotifikasi(p,
+                    "Kamu telah ditempatkan di Kamar " + roomNo + " (" + kamar.getTipe() + ").");
+            kirimOk(resp, req, p.getNama() + " berhasil ditempatkan di Kamar " + roomNo + ".");
+            return;
+        }
+
+        // Jalur 2: buat akun penghuni baru sekaligus tempatkan ke kamar
+        String nama = wajibIsi(req, "nama", "Nama penghuni");
+        String username = wajibIsi(req, "username", "Username").toLowerCase().replaceAll("[^a-z0-9._]", "");
+        if (username.length() < 3) {
+            throw new IllegalArgumentException("Username minimal 3 karakter (huruf/angka).");
+        }
+        String password = teks(req, "password");
+        if (password.isEmpty()) {
+            password = buatPasswordAwal(username);
+        } else if (password.length() < 3) {
+            throw new IllegalArgumentException("Kata sandi awal minimal 3 karakter.");
+        }
+        String noHp = teks(req, "noHp").isEmpty() ? "-" : teks(req, "noHp");
+        LocalDate tglMasuk = teks(req, "tanggalMasuk").isEmpty()
+                ? LocalDate.now() : LocalDate.parse(teks(req, "tanggalMasuk"));
+        int durasiBulan = teks(req, "durasiBulan").isEmpty()
+                ? 12 : (int) angka(req, "durasiBulan", "Durasi sewa");
+        String applicantId = teks(req, "applicantId");
+
+        Penghuni p = new Penghuni(userManager().buatIdPenghuni(), nama, username, password, noHp, tglMasuk, durasiBulan);
         if (!userManager().registrasiPenghuni(p)) {
             kirimError(resp, HttpServletResponse.SC_BAD_REQUEST, "Username @" + username + " sudah dipakai.");
             return;
@@ -290,7 +330,122 @@ public class ApiServlet extends BaseServlet {
             return;
         }
 
-        // Terbitkan tagihan periode berjalan untuk penghuni baru
+        terbitkanTagihanAwal(admin, p, periode, statusAwal);
+
+        if (!applicantId.isEmpty()) {
+            hapusApplicantDb(applicantId);
+        }
+
+        notifikasiManager().kirimNotifikasi(p,
+                "Selamat datang di Kamar " + roomNo + "! Akun penghuni kamu sudah aktif (@" + username + ").");
+
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("ok", true);
+        body.put("message", nama + " berhasil dibuatkan akun & ditempatkan di Kamar " + roomNo + ".");
+        body.put("createdAccount", mapCreatedAccount(p, password, roomNo));
+        body.put("state", bangunState(req));
+        kirimJson(resp, HttpServletResponse.SC_OK, body);
+    }
+
+    private void handlePenghuniTambah(HttpServletRequest req, HttpServletResponse resp) throws IOException {
+        Admin admin = wajibAdminApi(req, resp);
+        if (admin == null) return;
+
+        String nama = wajibIsi(req, "nama", "Nama lengkap");
+        String username = wajibIsi(req, "username", "Username").toLowerCase().replaceAll("[^a-z0-9._]", "");
+        if (username.length() < 3) {
+            throw new IllegalArgumentException("Username minimal 3 karakter (huruf/angka).");
+        }
+        String password = teks(req, "password");
+        if (password.isEmpty()) {
+            password = buatPasswordAwal(username);
+        } else if (password.length() < 3) {
+            throw new IllegalArgumentException("Kata sandi awal minimal 3 karakter.");
+        }
+        String noHp = teks(req, "noHp").isEmpty() ? "-" : teks(req, "noHp");
+        LocalDate tglMasuk = teks(req, "tanggalMasuk").isEmpty()
+                ? LocalDate.now() : LocalDate.parse(teks(req, "tanggalMasuk"));
+        int durasiBulan = teks(req, "durasiBulan").isEmpty()
+                ? 12 : (int) angka(req, "durasiBulan", "Durasi sewa");
+        String roomNo = teks(req, "roomNo");
+        String statusAwal = teks(req, "statusAwal").toUpperCase();
+        String periode = teks(req, "periode").isEmpty() ? YearMonth.now().toString() : teks(req, "periode");
+        String applicantId = teks(req, "applicantId");
+
+        Kamar kamar = null;
+        if (!roomNo.isEmpty()) {
+            kamar = kamarManager().cariByNomor(roomNo);
+            if (kamar == null || !kamar.isTersedia()) {
+                kirimError(resp, HttpServletResponse.SC_BAD_REQUEST, "Kamar " + roomNo + " tidak tersedia.");
+                return;
+            }
+        }
+
+        Penghuni p = new Penghuni(userManager().buatIdPenghuni(), nama, username, password, noHp, tglMasuk, durasiBulan);
+        if (!userManager().registrasiPenghuni(p)) {
+            kirimError(resp, HttpServletResponse.SC_BAD_REQUEST, "Username @" + username + " sudah dipakai.");
+            return;
+        }
+
+        if (kamar != null) {
+            kamarManager().assignPenghuni(kamar, p);
+            terbitkanTagihanAwal(admin, p, periode, statusAwal);
+            notifikasiManager().kirimNotifikasi(p,
+                    "Selamat datang di Kamar " + roomNo + "! Akun penghuni kamu sudah aktif (@" + username + ").");
+        } else {
+            notifikasiManager().kirimNotifikasi(p,
+                    "Akun penghuni KosKu kamu sudah aktif (@" + username + "). Menunggu penempatan kamar oleh Admin.");
+        }
+
+        if (!applicantId.isEmpty()) {
+            hapusApplicantDb(applicantId);
+        }
+
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("ok", true);
+        body.put("message", kamar != null
+                ? "Akun " + nama + " dibuat & ditempatkan di Kamar " + roomNo + "."
+                : "Akun penghuni " + nama + " berhasil dibuat.");
+        body.put("createdAccount", mapCreatedAccount(p, password, kamar != null ? kamar.getNomorKamar() : null));
+        body.put("state", bangunState(req));
+        kirimJson(resp, HttpServletResponse.SC_OK, body);
+    }
+
+    private void handlePenghuniHapus(HttpServletRequest req, HttpServletResponse resp) throws IOException {
+        Admin admin = wajibAdminApi(req, resp);
+        if (admin == null) return;
+
+        String idUser = wajibIsi(req, "idUser", "ID Penghuni");
+        User target = userManager().cariById(idUser);
+        if (!(target instanceof Penghuni p)) {
+            kirimError(resp, HttpServletResponse.SC_NOT_FOUND, "Penghuni tidak ditemukan.");
+            return;
+        }
+
+        // Jika masih menempati kamar, kosongkan kamar terlebih dulu agar status kamar kembali TERSEDIA
+        Kamar kamar = kamarManager().cariKamarPenghuni(p.getIdUser());
+        String infoKamar = "";
+        if (kamar != null) {
+            kamarManager().checkOut(kamar);
+            infoKamar = " dan Kamar " + kamar.getNomorKamar() + " dikosongkan";
+        }
+
+        if (!userManager().hapusPenghuni(p.getIdUser())) {
+            kirimError(resp, HttpServletResponse.SC_BAD_REQUEST, "Gagal menghapus penghuni.");
+            return;
+        }
+
+        // Sinkronkan semua Manager dari MySQL agar efek FK ON DELETE CASCADE ikut bersih di memori
+        AppListener.sinkronkanDariDb(getServletContext());
+        User adminSegar = userManager().cariById(admin.getIdUser());
+        if (adminSegar != null) {
+            simpanLogin(req, adminSegar);
+        }
+
+        kirimOk(resp, req, "Penghuni " + p.getNama() + " berhasil dihapus permanen" + infoKamar + ".");
+    }
+
+    private void terbitkanTagihanAwal(Admin admin, Penghuni p, String periode, String statusAwal) {
         tagihanManager().buatTagihanBulanan(periode);
         if ("LUNAS".equals(statusAwal)) {
             for (Tagihan t : tagihanManager().getTagihanPenghuni(p.getIdUser())) {
@@ -302,16 +457,25 @@ public class ApiServlet extends BaseServlet {
                 }
             }
         }
+    }
 
-        // Hapus calon dari tabel applicants bila dipilih dari daftar calon
-        if (!applicantId.isEmpty()) {
-            hapusApplicantDb(applicantId);
-        }
+    private Map<String, Object> mapCreatedAccount(Penghuni p, String plainPassword, String roomNo) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("id", p.getIdUser());
+        m.put("nama", p.getNama());
+        m.put("username", p.getUsername());
+        m.put("password", plainPassword);
+        m.put("noHp", p.getNoHp());
+        m.put("roomNo", roomNo);
+        m.put("durasiBulan", p.getDurasiBulan());
+        m.put("periodeMulai", FMT_TGL_PANJANG.format(p.getTanggalMasuk()));
+        m.put("periodeAkhir", FMT_TGL_PANJANG.format(p.getTanggalBerakhir()));
+        return m;
+    }
 
-        notifikasiManager().kirimNotifikasi(p,
-                "Selamat datang di Kamar " + roomNo + "! Akun penghuni kamu sudah aktif (@" + username + ").");
-
-        kirimOk(resp, req, nama + " berhasil ditempatkan di Kamar " + roomNo + ".");
+    private static String buatPasswordAwal(String username) {
+        int angka = 1000 + Math.abs((username + System.nanoTime()).hashCode() % 9000);
+        return "kosku-" + angka;
     }
 
     private void handleKamarCheckout(HttpServletRequest req, HttpServletResponse resp) throws IOException {
@@ -379,8 +543,11 @@ public class ApiServlet extends BaseServlet {
         return switch (metode) {
             case "TUNAI" -> new Tunai(t.hitungTotal());
             case "TRANSFER_BCA", "TRANSFER" -> {
-                String bank = teks(req, "namaBank").isEmpty() ? "BCA" : teks(req, "namaBank");
-                String rek = teks(req, "noRekening").isEmpty() ? "8820-1145-90" : teks(req, "noRekening");
+                Map<String, String> info = bacaKosSettings();
+                String bank = teks(req, "namaBank").isEmpty()
+                        ? info.getOrDefault("bank_nama", "BCA") : teks(req, "namaBank");
+                String rek = teks(req, "noRekening").isEmpty()
+                        ? info.getOrDefault("bank_rekening", "8820-1145-90") : teks(req, "noRekening");
                 String ref = teks(req, "noReferensi").isEmpty()
                         ? "REF-" + t.getNomorKamar() + "-" + Long.toString(System.currentTimeMillis(), 36).toUpperCase()
                         : teks(req, "noReferensi");
@@ -622,13 +789,19 @@ public class ApiServlet extends BaseServlet {
         state.put("activeYear", sekarang.getYear());
         state.put("activeMonth", sekarang.getMonthValue() - 1);
 
+        // Info kos & master data dari MySQL (bukan tempelan HTML/JS)
+        Map<String, String> kosInfo = bacaKosSettings();
+        state.put("kosInfo", kosInfo);
+        state.put("serviceCatalog", bacaLayananKatalog());
+        state.put("paymentMethods", bacaMetodePembayaran());
+
         // Info kontak admin (tanpa password)
         User adminUser = userManager().cariById("A001");
         Map<String, Object> adminInfo = new LinkedHashMap<>();
         adminInfo.put("nama", adminUser != null ? adminUser.getNama() : "Admin KosKu");
         adminInfo.put("username", adminUser != null ? adminUser.getUsername() : "admin");
         adminInfo.put("noHp", adminUser != null ? adminUser.getNoHp() : "080000000000");
-        adminInfo.put("jabatan", "Pemilik & Pengelola KosKu");
+        adminInfo.put("jabatan", "Pemilik & Pengelola " + kosInfo.getOrDefault("nama_kos", "KosKu"));
         state.put("adminAccount", adminInfo);
 
         // Session info
@@ -637,6 +810,7 @@ public class ApiServlet extends BaseServlet {
             state.put("rooms", kamarKosongPublik());
             state.put("notifications", List.of());
             state.put("pendingApplicants", List.of());
+            state.put("tenants", List.of());
             state.put("demoAccounts", demoAccountsPublik());
             return state;
         }
@@ -694,9 +868,11 @@ public class ApiServlet extends BaseServlet {
             }
             state.put("notifications", notifJson);
             state.put("pendingApplicants", List.of());
+            state.put("tenants", List.of());
         } else {
             state.put("notifications", List.of());
             state.put("pendingApplicants", mapApplicants());
+            state.put("tenants", mapSemuaPenghuni());
         }
 
         state.put("demoAccounts", demoAccountsPublik());
@@ -728,8 +904,9 @@ public class ApiServlet extends BaseServlet {
         pm.put("nama", p.getNama());
         pm.put("username", p.getUsername());
         pm.put("noHp", p.getNoHp());
+        pm.put("durasiBulan", p.getDurasiBulan());
         pm.put("periodeMulai", FMT_TGL_PANJANG.format(p.getTanggalMasuk()));
-        pm.put("periodeAkhir", FMT_TGL_PANJANG.format(p.getTanggalMasuk().plusYears(1)));
+        pm.put("periodeAkhir", FMT_TGL_PANJANG.format(p.getTanggalBerakhir()));
         rm.put("penghuni", pm);
 
         // Tiket milik penghuni
@@ -844,23 +1021,104 @@ public class ApiServlet extends BaseServlet {
 
     private List<Map<String, Object>> demoAccountsPublik() {
         List<Map<String, Object>> list = new ArrayList<>();
-        for (String uname : List.of("raissa", "dina", "brama")) {
-            for (Penghuni p : userManager().getSemuaPenghuni()) {
-                if (p.isAktif() && p.getUsername().equalsIgnoreCase(uname)) {
-                    Kamar k = kamarManager().cariKamarPenghuni(p.getIdUser());
-                    if (k != null) {
-                        Map<String, Object> m = new LinkedHashMap<>();
-                        m.put("username", p.getUsername());
-                        m.put("nama", p.getNama());
-                        m.put("roomNo", k.getNomorKamar());
-                        m.put("tipe", k.getTipe());
-                        list.add(m);
-                    }
-                    break;
-                }
+        for (Penghuni p : userManager().getSemuaPenghuni()) {
+            if (!p.isAktif()) continue;
+            Kamar k = kamarManager().cariKamarPenghuni(p.getIdUser());
+            if (k != null) {
+                Map<String, Object> m = new LinkedHashMap<>();
+                m.put("username", p.getUsername());
+                m.put("nama", p.getNama());
+                m.put("roomNo", k.getNomorKamar());
+                m.put("tipe", k.getTipe());
+                list.add(m);
+                if (list.size() >= 3) break;
             }
         }
         return list;
+    }
+
+    private List<Map<String, Object>> mapSemuaPenghuni() {
+        List<Map<String, Object>> list = new ArrayList<>();
+        List<Penghuni> semua = new ArrayList<>(userManager().getSemuaPenghuni());
+        semua.sort(Comparator.comparing(Penghuni::isAktif).reversed().thenComparing(Penghuni::getNama));
+        for (Penghuni p : semua) {
+            Kamar k = kamarManager().cariKamarPenghuni(p.getIdUser());
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("id", p.getIdUser());
+            m.put("nama", p.getNama());
+            m.put("username", p.getUsername());
+            m.put("noHp", p.getNoHp());
+            m.put("aktif", p.isAktif());
+            m.put("roomNo", k != null ? k.getNomorKamar() : null);
+            m.put("roomTipe", k != null ? k.getTipe() : null);
+            m.put("durasiBulan", p.getDurasiBulan());
+            m.put("tanggalMasuk", p.getTanggalMasuk().toString());
+            m.put("tanggalKeluar", p.getTanggalKeluar() != null ? FMT_TGL_PENDEK.format(p.getTanggalKeluar()) : null);
+            m.put("periodeMulai", FMT_TGL_PANJANG.format(p.getTanggalMasuk()));
+            m.put("periodeAkhir", FMT_TGL_PANJANG.format(p.getTanggalBerakhir()));
+            list.add(m);
+        }
+        return list;
+    }
+
+    private List<Map<String, Object>> bacaLayananKatalog() {
+        List<Map<String, Object>> list = new ArrayList<>();
+        String sql = "SELECT id, nama, harga, estimasi, icon FROM layanan_katalog WHERE aktif = TRUE ORDER BY urutan, id";
+        try (Connection c = Koneksi.buka();
+             PreparedStatement ps = c.prepareStatement(sql);
+             ResultSet rs = ps.executeQuery()) {
+            while (rs.next()) {
+                Map<String, Object> m = new LinkedHashMap<>();
+                m.put("id", rs.getString("id"));
+                m.put("nama", rs.getString("nama"));
+                m.put("harga", rs.getDouble("harga"));
+                m.put("estimasi", rs.getString("estimasi"));
+                m.put("icon", rs.getString("icon"));
+                list.add(m);
+            }
+        } catch (SQLException e) {
+            System.err.println("Gagal membaca layanan_katalog: " + e.getMessage());
+        }
+        return list;
+    }
+
+    private List<Map<String, Object>> bacaMetodePembayaran() {
+        List<Map<String, Object>> list = new ArrayList<>();
+        String sql = "SELECT id, nama, short_name, detail, tipe_biaya, biaya_nilai, biaya_min "
+                + "FROM metode_pembayaran WHERE aktif = TRUE ORDER BY urutan, id";
+        try (Connection c = Koneksi.buka();
+             PreparedStatement ps = c.prepareStatement(sql);
+             ResultSet rs = ps.executeQuery()) {
+            while (rs.next()) {
+                Map<String, Object> m = new LinkedHashMap<>();
+                m.put("id", rs.getString("id"));
+                m.put("nama", rs.getString("nama"));
+                m.put("shortName", rs.getString("short_name"));
+                m.put("detail", rs.getString("detail"));
+                m.put("tipeBiaya", rs.getString("tipe_biaya"));
+                m.put("biayaNilai", rs.getDouble("biaya_nilai"));
+                m.put("biayaMin", rs.getDouble("biaya_min"));
+                list.add(m);
+            }
+        } catch (SQLException e) {
+            System.err.println("Gagal membaca metode_pembayaran: " + e.getMessage());
+        }
+        return list;
+    }
+
+    private Map<String, String> bacaKosSettings() {
+        Map<String, String> map = new LinkedHashMap<>();
+        String sql = "SELECT kunci, nilai FROM kos_settings";
+        try (Connection c = Koneksi.buka();
+             PreparedStatement ps = c.prepareStatement(sql);
+             ResultSet rs = ps.executeQuery()) {
+            while (rs.next()) {
+                map.put(rs.getString("kunci"), rs.getString("nilai"));
+            }
+        } catch (SQLException e) {
+            System.err.println("Gagal membaca kos_settings: " + e.getMessage());
+        }
+        return map;
     }
 
     // =========================================================================
