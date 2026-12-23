@@ -1,6 +1,7 @@
 /* ==========================================================================
-   KosKu Data Layer — Terhubung langsung ke Java Servlet Backend (/api/*)
-   Semua data dikelola oleh 5 Manager OOP & disimpan ke file CSV di server.
+   KosKu Data Layer — 100% Terhubung ke Java Servlet Backend + MySQL (/api/*)
+   Seluruh data (kamar, penghuni, tagihan, tiket, notifikasi, katalog layanan,
+   metode pembayaran, dan info kos) diambil dari tabel MySQL.
    ========================================================================== */
 
 const KOSKU_CTX = (typeof window !== 'undefined' && window.KOSKU_CTX) ? window.KOSKU_CTX : '';
@@ -24,40 +25,13 @@ function formatPeriodShort(year, monthIdx) {
   return `${MONTH_SHORT[monthIdx]} ${year}`;
 }
 
-// Cocok dengan PaymentMethod backend: TransferBank (Rp2.500), EWallet (1%, min Rp1.000), Tunai (Rp0)
-const PAYMENT_METHODS = [
-  {
-    id: 'TRANSFER_BCA',
-    nama: 'Transfer Bank (BCA)',
-    shortName: 'Transfer Bank',
-    detail: 'No. Rek 8820-1145-90 a.n. KosKu Management',
-    calcFee: () => 2500,
-    feeLabel: '+Rp 2.500',
-  },
-  {
-    id: 'QRIS',
-    nama: 'E-Wallet / QRIS Instan',
-    shortName: 'E-Wallet',
-    detail: 'GoPay, OVO, DANA, ShopeePay (biaya 1%, min Rp 1.000)',
-    calcFee: (amount) => Math.max(1000, Math.round(Number(amount || 0) * 0.01)),
-    feeLabel: '1% (min Rp 1.000)',
-  },
-  {
-    id: 'TUNAI',
-    nama: 'Tunai ke Admin Kos',
-    shortName: 'Tunai',
-    detail: 'Bayar langsung di meja pengelola Lt. 1 (08:00–20:00)',
-    calcFee: () => 0,
-    feeLabel: 'Gratis',
-  },
-];
-
-const SERVICE_CATALOG = [
-  { id: 'SRV-LAUNDRY', nama: 'Laundry Express (5 kg + Setrika)', harga: 35000, estimasi: 'Selesai 1 hari', icon: 'shirt' },
-  { id: 'SRV-CLEAN',   nama: 'Pembersihan Kamar (Deep Clean)',   harga: 25000, estimasi: 'Durasi ~45 menit', icon: 'spark' },
-  { id: 'SRV-BED',     nama: 'Ganti Sprei & Bedcover',           harga: 20000, estimasi: 'Sprei bersih wangi', icon: 'bed' },
-  { id: 'SRV-WATER',   nama: 'Isi Ulang Galon Air Mineral',      harga: 10000, estimasi: 'Antar ke pintu kamar', icon: 'drop' },
-];
+function hitungBiayaMetode(m, amount) {
+  if (!m) return 0;
+  if (m.tipeBiaya === 'PERCENT') {
+    return Math.max(Number(m.biayaMin || 0), Math.round(Number(amount || 0) * Number(m.biayaNilai || 0)));
+  }
+  return Math.round(Number(m.biayaNilai || 0));
+}
 
 function createEmptyState() {
   const now = new Date();
@@ -67,8 +41,12 @@ function createEmptyState() {
     activePeriodKey: periodKey(now.getFullYear(), now.getMonth()),
     activeYear: now.getFullYear(),
     activeMonth: now.getMonth(),
-    adminAccount: { nama: 'Admin KosKu', username: 'admin', noHp: '080000000000', jabatan: 'Pengelola KosKu' },
+    kosInfo: { nama_kos: 'KosKu', tagline: 'PORTAL HUNIAN & TAGIHAN' },
+    serviceCatalog: [],
+    paymentMethods: [],
+    adminAccount: { nama: 'Admin KosKu', username: 'admin', noHp: '-', jabatan: 'Pengelola KosKu' },
     rooms: [],
+    tenants: [],
     notifications: [],
     pendingApplicants: [],
     demoAccounts: [],
@@ -112,10 +90,6 @@ const KosKuData = {
     return res.ok ? this.state : this.state;
   },
 
-  save() {
-    // Penyimpanan kini dilakukan langsung oleh class Manager di server (CSV).
-  },
-
   async reset() {
     return this.api('/demo/reset', { confirm: '1' });
   },
@@ -151,13 +125,36 @@ const KosKuData = {
   async assignTenantToRoom(roomNo, payload) {
     return this.api('/kamar/assign', {
       roomNo,
-      nama: payload.nama,
-      username: payload.username,
+      existingUserId: payload.existingUserId || '',
+      nama: payload.nama || '',
+      username: payload.username || '',
+      password: payload.password || '',
       noHp: payload.noHp || '',
+      tanggalMasuk: payload.tanggalMasuk || '',
+      durasiBulan: payload.durasiBulan || '12',
       statusAwal: payload.statusAwal || 'BELUM_BAYAR',
       applicantId: payload.applicantId || '',
       periode: this.state.activePeriodKey || '',
     });
+  },
+
+  async createTenant(payload) {
+    return this.api('/penghuni/tambah', {
+      nama: payload.nama,
+      username: payload.username,
+      password: payload.password || '',
+      noHp: payload.noHp || '',
+      tanggalMasuk: payload.tanggalMasuk || '',
+      durasiBulan: payload.durasiBulan || '12',
+      roomNo: payload.roomNo || '',
+      statusAwal: payload.statusAwal || 'BELUM_BAYAR',
+      applicantId: payload.applicantId || '',
+      periode: this.state.activePeriodKey || '',
+    });
+  },
+
+  async deleteTenant(idUser) {
+    return this.api('/penghuni/hapus', { idUser });
   },
 
   async vacateRoom(roomNo) {
@@ -212,6 +209,36 @@ const KosKuData = {
     return this.api('/notifikasi/baca-semua', { confirm: '1' });
   },
 
+  // ---------- Master Data dari MySQL ----------
+
+  getKosInfo() {
+    return this.state.kosInfo || { nama_kos: 'KosKu', tagline: 'PORTAL HUNIAN & TAGIHAN' };
+  },
+
+  getServiceCatalog() {
+    return this.state.serviceCatalog || [];
+  },
+
+  getPaymentMethods() {
+    return (this.state.paymentMethods || []).map(m => ({
+      ...m,
+      calcFee: (amount) => hitungBiayaMetode(m, amount),
+    }));
+  },
+
+  getTenants() {
+    return this.state.tenants || [];
+  },
+
+  getUnassignedActiveTenants() {
+    return this.getTenants().filter(t => t.aktif && !t.roomNo);
+  },
+
+  getAvailableFloors() {
+    const floors = new Set((this.state.rooms || []).map(r => String(r.lantai)));
+    return Array.from(floors).sort((a, b) => Number(a) - Number(b));
+  },
+
   // ---------- Pure Read/Query Helpers ----------
 
   getRoomByNo(roomNo) {
@@ -242,12 +269,8 @@ const KosKuData = {
       if (!room.penghuni) continue;
 
       const roomBills = [];
-      if (room.tagihan) {
-        roomBills.push(room.tagihan);
-      }
-      for (const c of (room.extraBills || [])) {
-        roomBills.push(c);
-      }
+      if (room.tagihan) roomBills.push(room.tagihan);
+      for (const c of (room.extraBills || [])) roomBills.push(c);
 
       const seen = new Set();
       for (const b of roomBills) {
@@ -342,4 +365,9 @@ function getInitials(name) {
     .slice(0, 2)
     .map(w => w[0].toUpperCase())
     .join('');
+}
+
+function generateInitialPassword() {
+  const num = 1000 + Math.floor(Math.random() * 9000);
+  return `kosku-${num}`;
 }

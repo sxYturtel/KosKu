@@ -20,6 +20,7 @@ CREATE TABLE IF NOT EXISTS users (
   kode_admin      VARCHAR(40)  NULL,
   tanggal_masuk   DATE         NULL,
   tanggal_keluar  DATE         NULL,
+  durasi_bulan    INT          NOT NULL DEFAULT 12,
   status_aktif    BOOLEAN      NOT NULL DEFAULT TRUE
 ) ENGINE=InnoDB;
 
@@ -111,4 +112,34 @@ CREATE TABLE IF NOT EXISTS applicants (
   no_hp       VARCHAR(30)  DEFAULT '',
   catatan     VARCHAR(255) DEFAULT '',
   dibuat_pada TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB;
+
+-- 8. Katalog layanan tambahan (menggantikan data tempelan HTML/JS)
+CREATE TABLE IF NOT EXISTS layanan_katalog (
+  id        VARCHAR(30)    PRIMARY KEY,
+  nama      VARCHAR(120)   NOT NULL,
+  harga     DECIMAL(14, 2) NOT NULL DEFAULT 0,
+  estimasi  VARCHAR(120)   DEFAULT '',
+  icon      VARCHAR(30)    DEFAULT 'spark',
+  aktif     BOOLEAN        NOT NULL DEFAULT TRUE,
+  urutan    INT            NOT NULL DEFAULT 1
+) ENGINE=InnoDB;
+
+-- 9. Metode pembayaran & info rekening kos (menggantikan data tempelan HTML/JS)
+CREATE TABLE IF NOT EXISTS metode_pembayaran (
+  id          VARCHAR(30)    PRIMARY KEY,
+  nama        VARCHAR(100)   NOT NULL,
+  short_name  VARCHAR(60)    NOT NULL,
+  detail      VARCHAR(255)   DEFAULT '',
+  tipe_biaya  VARCHAR(20)    NOT NULL DEFAULT 'FLAT', -- FLAT | PERCENT
+  biaya_nilai DECIMAL(14, 4) NOT NULL DEFAULT 0,
+  biaya_min   DECIMAL(14, 2) NOT NULL DEFAULT 0,
+  aktif       BOOLEAN        NOT NULL DEFAULT TRUE,
+  urutan      INT            NOT NULL DEFAULT 1
+) ENGINE=InnoDB;
+
+-- 10. Pengaturan profil kos (nama, alamat, jam layanan, dll.)
+CREATE TABLE IF NOT EXISTS kos_settings (
+  kunci VARCHAR(50)  PRIMARY KEY,
+  nilai VARCHAR(255) NOT NULL
 ) ENGINE=InnoDB;

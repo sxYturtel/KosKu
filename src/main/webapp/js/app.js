@@ -49,6 +49,7 @@ const SVG = {
   bell: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M18 15V10.5C18 7.2 15.3 4.5 12 4.5C8.7 4.5 6 7.2 6 10.5V15L4.5 17.5H19.5L18 15Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M10 19.5C10.5 20.4 11.2 21 12 21C12.8 21 13.5 20.4 14 19.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>`,
   megaphone: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M4 11V13C4 14.1 4.9 15 6 15H8.5L15 19V5L8.5 9H6C4.9 9 4 9.9 4 11Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M18 9.2C19.2 10.1 19.8 11 19.8 12C19.8 13 19.2 13.9 18 14.8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>`,
   user: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="8.5" r="4" stroke="currentColor" stroke-width="2"/><path d="M5 19.5C5.9 16.3 8.6 14.5 12 14.5C15.4 14.5 18.1 16.3 19 19.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>`,
+  users: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none"><circle cx="9" cy="8.5" r="3.5" stroke="currentColor" stroke-width="2"/><path d="M3 19.5C3.8 16.6 6.1 15 9 15C11.9 15 14.2 16.6 15 19.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="16.5" cy="9.5" r="2.5" stroke="currentColor" stroke-width="1.8"/><path d="M16.5 15C18.6 15 20.3 16.2 21 18.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>`,
   lock: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none"><rect x="5" y="11" width="14" height="9" rx="2.5" stroke="currentColor" stroke-width="2"/><path d="M8.5 11V8C8.5 6.07 10.07 4.5 12 4.5C13.93 4.5 15.5 6.07 15.5 8V11" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>`,
   wallet: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none"><rect x="3" y="6" width="18" height="13" rx="3" stroke="currentColor" stroke-width="2"/><path d="M16 12.5H21" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="16.5" cy="12.5" r="1.2" fill="currentColor"/></svg>`,
   shirt: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M8.5 4.5L5 7L3 10.5L6.5 12V19.5H17.5V12L21 10.5L19 7L15.5 4.5C14.7 5.8 13.4 6.5 12 6.5C10.6 6.5 9.3 5.8 8.5 4.5Z" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/></svg>`,
@@ -227,9 +228,10 @@ function renderLoginScreen() {
   const main = document.getElementById('app-main');
 
   const isAdminRole = UI.loginRole === 'ADMIN';
-  const defaultUser = isAdminRole ? 'admin' : 'raissa';
-  const defaultPass = isAdminRole ? 'admin123' : '123';
   const demoAccs = KosKuData.state.demoAccounts || [];
+  const kosInfo = KosKuData.getKosInfo();
+  const defaultUser = isAdminRole ? (KosKuData.state.adminAccount?.username || 'admin') : (demoAccs[0]?.username || '');
+  const defaultPass = isAdminRole ? 'admin123' : (demoAccs.length > 0 ? '123' : '');
 
   const demoListHtml = isAdminRole
     ? `
@@ -270,12 +272,12 @@ function renderLoginScreen() {
           <div class="login-brand-row">
             <div class="brand-group">
               <div class="brand-mark" style="background:var(--cream);color:var(--sage-deep);">${SVG.logo}</div>
-              <span class="brand-name" style="color:var(--offwhite);">KosKu</span>
+              <span class="brand-name" style="color:var(--offwhite);">${esc(kosInfo.nama_kos || 'KosKu')}</span>
             </div>
             <span class="brand-badge" style="background:var(--sage-semi);color:var(--cream);">${esc(KosKuData.state.periodeAktif || 'KosKu')}</span>
           </div>
 
-          <span class="login-framed-eyebrow">PORTAL HUNIAN & TAGIHAN</span>
+          <span class="login-framed-eyebrow">${esc(kosInfo.tagline || 'PORTAL HUNIAN & TAGIHAN')}</span>
           <h1 class="login-headline">Kelola & Huni Kos Lebih Tenang.</h1>
           <p class="login-subcopy">
             Satu aplikasi matte minimalis untuk bayar sewa, pantau struk, ajukan komplain kerusakan, dan kelola kamar secara sinkron.
@@ -472,6 +474,7 @@ function renderAdminHeader() {
 
       <div class="header-actions">
         <button type="button" class="icon-circle-btn ${UI.searchOpen ? 'active' : ''}" id="btn-toggle-search" aria-label="Cari kamar atau penghuni" title="Cari">${SVG.search}</button>
+        <button type="button" class="icon-circle-btn" id="btn-open-tenants" aria-label="Kelola penghuni" title="Kelola & Hapus Penghuni">${SVG.users}</button>
         <button type="button" class="icon-circle-btn" id="btn-open-broadcast" aria-label="Kirim pengumuman kos" title="Kirim Pengumuman">${SVG.megaphone}</button>
 
         <div id="header-context-slot">
@@ -517,10 +520,12 @@ function renderAdminHeader() {
 
 function buildAdminHeaderContextSlot() {
   if (UI.adminTab === 'hunian') {
+    const floors = KosKuData.getAvailableFloors();
     return `
       <div class="floor-filter-group" role="group" aria-label="Filter lantai">
-        <button type="button" class="floor-pill ${UI.floorFilter === '1' ? 'active' : ''}" data-floor="1">Lt. 1</button>
-        <button type="button" class="floor-pill ${UI.floorFilter === '2' ? 'active' : ''}" data-floor="2">Lt. 2</button>
+        ${floors.map(fl => `
+          <button type="button" class="floor-pill ${UI.floorFilter === fl ? 'active' : ''}" data-floor="${esc(fl)}">Lt. ${esc(fl)}</button>
+        `).join('')}
         <button type="button" class="floor-pill ${UI.floorFilter === 'ALL' ? 'active' : ''}" data-floor="ALL">Semua</button>
       </div>
     `;
@@ -583,6 +588,10 @@ function bindAdminHeaderEvents() {
       renderMain(false);
     }
     if (UI.searchOpen) setTimeout(() => document.getElementById('header-search-input')?.focus(), 100);
+  });
+
+  document.getElementById('btn-open-tenants')?.addEventListener('click', () => {
+    openBottomSheet({ type: 'tenants', query: '' });
   });
 
   document.getElementById('btn-open-broadcast')?.addEventListener('click', () => {
@@ -662,7 +671,34 @@ function bindAdminHeaderEvents() {
 function renderPenghuniHeader() {
   const header = document.getElementById('app-header');
   const room = KosKuData.getRoomByNo(UI.session.roomNo);
-  if (!room) return;
+  const kosName = KosKuData.getKosInfo().nama_kos || 'KosKu';
+
+  if (!room) {
+    const unreadCount = KosKuData.getUnreadNotifCount('');
+    header.innerHTML = `
+      <div class="header-top-row">
+        <div class="brand-group">
+          <div class="brand-mark" aria-hidden="true">${SVG.logo}</div>
+          <div class="brand-title-wrap">
+            <span class="brand-name">${esc(kosName)}</span>
+            <span class="brand-badge">Belum Ada Kamar</span>
+          </div>
+        </div>
+        <div class="header-actions">
+          <button type="button" class="icon-circle-btn" id="btn-open-notifs" aria-label="Notifikasi" title="Notifikasi">
+            ${SVG.bell}
+            ${unreadCount > 0 ? `<span class="notif-badge-dot tabular">${unreadCount}</span>` : ''}
+          </button>
+          <button type="button" class="avatar-circle-btn" id="btn-open-profile" aria-label="Profil penghuni" title="Profil">
+            ${getInitials(UI.session.nama)}
+          </button>
+        </div>
+      </div>
+    `;
+    document.getElementById('btn-open-notifs')?.addEventListener('click', () => openBottomSheet({ type: 'notifications', roomNo: '' }));
+    document.getElementById('btn-open-profile')?.addEventListener('click', () => openBottomSheet({ type: 'profile' }));
+    return;
+  }
 
   const unreadCount = KosKuData.getUnreadNotifCount(room.nomor);
   const activeTickets = KosKuData.getActiveTickets(room).length;
@@ -673,7 +709,7 @@ function renderPenghuniHeader() {
       <div class="brand-group">
         <div class="brand-mark" aria-hidden="true">${SVG.logo}</div>
         <div class="brand-title-wrap">
-          <span class="brand-name">KosKu</span>
+          <span class="brand-name">${esc(kosName)}</span>
           <span class="brand-badge tabular">Kamar ${room.nomor}</span>
         </div>
       </div>
@@ -746,13 +782,28 @@ function switchPenghuniTab(target) {
 function renderPenghuniBeranda(dirClass = '') {
   const main = document.getElementById('app-main');
   const room = KosKuData.getRoomByNo(UI.session.roomNo);
-  if (!room || !room.penghuni) return;
+  if (!room || !room.penghuni) {
+    main.innerHTML = `
+      <div class="view-panel ${dirClass}" style="padding:28px var(--shell-pad-x);">
+        <div class="empty-state-box">
+          <div class="empty-state-icon">${SVG.user}</div>
+          <div class="empty-state-title">Halo, ${esc(UI.session.nama)}!</div>
+          <div class="empty-state-desc">
+            Akun penghuni kamu sudah aktif (@${esc(UI.session.username)}), namun saat ini belum ditempatkan ke kamar oleh Admin Kos.
+            Silakan hubungi Admin (${esc(KosKuData.state.adminAccount?.noHp || '-')}) untuk penempatan kamar.
+          </div>
+        </div>
+      </div>
+    `;
+    return;
+  }
 
   const firstName = room.penghuni.nama.split(' ')[0];
   const activeTickets = KosKuData.getActiveTickets(room);
   const urgentActive = KosKuData.hasUrgentActiveTicket(room);
   const billInfo = getBillingStatusDisplay(room.tagihan);
   const notifs = KosKuData.getNotificationsForRoom(room.nomor).slice(0, 3);
+  const services = KosKuData.getServiceCatalog();
 
   main.innerHTML = `
     <div class="view-panel ${dirClass}">
@@ -785,7 +836,7 @@ function renderPenghuniBeranda(dirClass = '') {
                 <span class="quick-metric-label">Tagihan ${esc(KosKuData.state.periodeAktif || '')}</span>
                 <span class="quick-metric-value tabular">
                   <span class="status-dot ${billInfo.dot}"></span>
-                  ${formatRupiah(room.tagihan.nominal)}
+                  ${room.tagihan ? formatRupiah(room.tagihan.totalTagihan || room.tagihan.nominal) : 'Belum Terbit'}
                 </span>
                 <span style="font-size:11.5px;font-weight:700;color:var(--muted-gray);">${billInfo.label}</span>
               </div>
@@ -806,8 +857,8 @@ function renderPenghuniBeranda(dirClass = '') {
             </div>
 
             <div class="service-catalog-grid">
-              ${SERVICE_CATALOG.map(s => `
-                <button type="button" class="service-tile-btn" data-quick-service="${s.id}">
+              ${services.map(s => `
+                <button type="button" class="service-tile-btn" data-quick-service="${esc(s.id)}">
                   <span class="service-tile-icon">${SVG[s.icon] || SVG.spark}</span>
                   <span class="service-tile-name">${esc(s.nama)}</span>
                   <span class="service-tile-price tabular">${formatRupiah(s.harga)}</span>
@@ -846,8 +897,8 @@ function renderPenghuniBeranda(dirClass = '') {
             `).join('')}
 
             <div class="sheet-footer-note">
-              <span>KosKu Penghuni • Sinkron dengan Admin</span>
-              <button type="button" class="reset-link-btn" id="btn-p-switch-admin">Buka Mode Admin →</button>
+              <span>${esc(KosKuData.getKosInfo().nama_kos || 'KosKu')} • Portal Penghuni</span>
+              <span class="tabular">Admin: ${esc(KosKuData.state.adminAccount?.noHp || '-')}</span>
             </div>
           </div>
         </div>
@@ -863,15 +914,6 @@ function renderPenghuniBeranda(dirClass = '') {
   });
   document.getElementById('btn-home-all-notifs')?.addEventListener('click', () => {
     openBottomSheet({ type: 'notifications', roomNo: room.nomor });
-  });
-  document.getElementById('btn-p-switch-admin')?.addEventListener('click', async () => {
-    const res = await KosKuData.authenticate('ADMIN', 'admin', 'admin123');
-    if (res.ok && KosKuData.state.session) {
-      syncSessionFromServer();
-      loginAs(UI.session);
-    } else {
-      showToast(res.error || 'Gagal beralih ke Mode Admin.', 'terracotta');
-    }
   });
 
   document.querySelectorAll('[data-quick-service]').forEach(btn => {
@@ -1069,7 +1111,8 @@ function renderPenghuniTiket(dirClass = '') {
   });
 
   document.getElementById('btn-create-service')?.addEventListener('click', () => {
-    openBottomSheet({ type: 'create-service', roomNo: room.nomor, serviceId: SERVICE_CATALOG[0].id });
+    const services = KosKuData.getServiceCatalog();
+    openBottomSheet({ type: 'create-service', roomNo: room.nomor, serviceId: services[0]?.id || '' });
   });
 
   document.querySelectorAll('[data-pticket-filter]').forEach(btn => {
@@ -2021,9 +2064,14 @@ function renderBottomSheetContent() {
       `}
 
       ${room.penghuni ? `
-        <button type="button" class="ticket-action-btn danger" style="width:100%;padding:12px;margin-top:4px;" id="btn-vacate-room">
-          Kosongkan Kamar ${room.nomor} (Check-out Penghuni)
-        </button>
+        <div style="display:flex;gap:8px;margin-top:4px;">
+          <button type="button" class="ticket-action-btn secondary" style="flex:1;padding:12px;" id="btn-vacate-room">
+            Check-out (Kosongkan Kamar)
+          </button>
+          <button type="button" class="ticket-action-btn danger" style="flex:1;padding:12px;" id="btn-delete-room-tenant">
+            Hapus Akun Penghuni
+          </button>
+        </div>
       ` : ''}
     `;
 
@@ -2032,9 +2080,21 @@ function renderBottomSheetContent() {
     });
 
     document.getElementById('btn-vacate-room')?.addEventListener('click', async () => {
+      if (!confirm(`Check-out ${room.penghuni?.nama} dari Kamar ${room.nomor}? Akun dinonaktifkan dan riwayat tagihan tetap tersimpan.`)) return;
       const res = await KosKuData.vacateRoom(room.nomor);
       if (!res.ok) return showToast(res.error || 'Gagal check-out penghuni.', 'terracotta');
       showToast(res.message);
+      closeBottomSheet();
+      renderHeader();
+      renderMain(false);
+    });
+
+    document.getElementById('btn-delete-room-tenant')?.addEventListener('click', async () => {
+      const nama = room.penghuni?.nama || 'penghuni';
+      if (!confirm(`HAPUS PERMANEN akun ${nama} (@${room.penghuni?.username})?\n\nKamar ${room.nomor} akan otomatis dikosongkan dan seluruh data tagihan/tiket milik ${nama} ikut dihapus dari database.`)) return;
+      const res = await KosKuData.deleteTenant(room.penghuni.id);
+      if (!res.ok) return showToast(res.error || 'Gagal menghapus penghuni.', 'terracotta');
+      showToast(res.message, 'terracotta');
       closeBottomSheet();
       renderHeader();
       renderMain(false);
@@ -2141,10 +2201,366 @@ function renderBottomSheetContent() {
     });
   }
 
+  // --- ADMIN: KELOLA & HAPUS PENGHUNI ---
+  else if (type === 'tenants') {
+    const allTenants = KosKuData.getTenants();
+    const q = String(UI.activeSheet.query || '').trim().toLowerCase();
+    const filtered = allTenants.filter(t => {
+      if (!q) return true;
+      return t.nama.toLowerCase().includes(q)
+        || t.username.toLowerCase().includes(q)
+        || (t.noHp || '').toLowerCase().includes(q)
+        || (t.roomNo || '').toLowerCase().includes(q);
+    });
+    const aktifMenghuni = allTenants.filter(t => t.aktif && t.roomNo).length;
+    const aktifTanpaKamar = allTenants.filter(t => t.aktif && !t.roomNo).length;
+    const nonAktif = allTenants.filter(t => !t.aktif).length;
+
+    container.innerHTML = `
+      <div class="sheet-header">
+        <div class="sheet-header-left">
+          <div class="sheet-room-badge">${SVG.users}</div>
+          <div>
+            <h2 class="sheet-title" id="sheet-title">Kelola Akun Penghuni</h2>
+            <p class="sheet-subtitle tabular">${aktifMenghuni} menghuni • ${aktifTanpaKamar} belum dapat kamar • ${nonAktif} check-out</p>
+          </div>
+        </div>
+        <button type="button" class="sheet-close-btn" id="btn-sheet-close" aria-label="Tutup">${SVG.close}</button>
+      </div>
+
+      <button type="button" class="btn-primary-matte" id="btn-open-create-tenant">
+        ${SVG.user}
+        <span>+ Tambah Akun Penghuni Baru</span>
+      </button>
+
+      <div class="finance-inline-search" style="margin:2px 0;">
+        <input type="text" id="tenant-search-input" placeholder="Cari nama, username, HP, atau kamar..." value="${esc(UI.activeSheet.query || '')}" autocomplete="off" />
+        ${SVG.search}
+      </div>
+
+      ${filtered.length === 0 ? `
+        <div class="empty-state-box">
+          <div class="empty-state-icon">${SVG.users}</div>
+          <div class="empty-state-title">Tidak ada data penghuni</div>
+          <div class="empty-state-desc">Belum ada akun penghuni yang cocok dengan pencarian.</div>
+        </div>
+      ` : `
+        <div class="ticket-list">
+          ${filtered.map(t => {
+            const statusPill = !t.aktif
+              ? `<span class="matte-pill" style="font-size:11px;padding:3px 9px;">Check-out${t.tanggalKeluar ? ` (${esc(t.tanggalKeluar)})` : ''}</span>`
+              : t.roomNo
+                ? `<span class="matte-pill sage-solid" style="font-size:11px;padding:3px 9px;">Kamar ${esc(t.roomNo)} (${esc(t.roomTipe)})</span>`
+                : `<span class="matte-pill cream-solid" style="font-size:11px;padding:3px 9px;">Aktif • Belum Ada Kamar</span>`;
+            return `
+              <article class="ticket-card">
+                <div class="ticket-card-top">
+                  <div class="ticket-card-id-group">
+                    <span class="ticket-num-circle">${getInitials(t.nama)}</span>
+                    <div>
+                      <strong style="font-size:14px;color:var(--charcoal);display:block;">${esc(t.nama)}</strong>
+                      <span style="font-size:11.5px;color:var(--muted-gray);font-weight:600;">@${esc(t.username)} • ${esc(t.noHp)}</span>
+                    </div>
+                  </div>
+                  ${statusPill}
+                </div>
+                <div class="ticket-meta-row tabular">
+                  <span>Kontrak ${t.durasiBulan} bln: ${esc(t.periodeMulai)} – ${esc(t.periodeAkhir)}</span>
+                </div>
+                <div class="ticket-actions-row">
+                  ${t.aktif && !t.roomNo ? `
+                    <button type="button" class="ticket-action-btn primary" data-assign-existing="${esc(t.id)}">Tempatkan ke Kamar</button>
+                  ` : ''}
+                  ${t.aktif && t.roomNo ? `
+                    <button type="button" class="ticket-action-btn secondary" data-checkout-room="${esc(t.roomNo)}" data-checkout-name="${esc(t.nama)}">Check-out</button>
+                  ` : ''}
+                  <button type="button" class="ticket-action-btn danger" data-delete-tenant="${esc(t.id)}" data-delete-name="${esc(t.nama)}" data-delete-room="${esc(t.roomNo || '')}">Hapus Permanen</button>
+                </div>
+              </article>
+            `;
+          }).join('')}
+        </div>
+      `}
+    `;
+
+    document.getElementById('btn-open-create-tenant')?.addEventListener('click', () => {
+      openBottomSheet({ type: 'create-tenant' });
+    });
+
+    const searchInp = document.getElementById('tenant-search-input');
+    searchInp?.addEventListener('input', (e) => {
+      UI.activeSheet.query = e.target.value;
+      renderBottomSheetContent();
+      const restored = document.getElementById('tenant-search-input');
+      if (restored) {
+        restored.focus();
+        restored.setSelectionRange(restored.value.length, restored.value.length);
+      }
+    });
+
+    container.querySelectorAll('[data-assign-existing]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const vacant = (KosKuData.state.rooms || []).filter(r => !r.penghuni && r.statusKamar !== 'PERBAIKAN');
+        if (!vacant.length) {
+          return showToast('Belum ada kamar kosong tersedia. Tambah kamar dulu.', 'terracotta');
+        }
+        openBottomSheet({ type: 'assign-tenant', roomNo: vacant[0].nomor, preselectExistingId: btn.dataset.assignExisting });
+      });
+    });
+
+    container.querySelectorAll('[data-checkout-room]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const rm = btn.dataset.checkoutRoom;
+        const nm = btn.dataset.checkoutName;
+        if (!confirm(`Check-out ${nm} dari Kamar ${rm}? Kamar akan kembali tersedia dan riwayat tagihan tetap aman.`)) return;
+        const res = await KosKuData.vacateRoom(rm);
+        if (!res.ok) return showToast(res.error || 'Gagal check-out.', 'terracotta');
+        showToast(res.message);
+        renderHeader();
+        renderMain(false);
+        renderBottomSheetContent();
+      });
+    });
+
+    container.querySelectorAll('[data-delete-tenant]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const id = btn.dataset.deleteTenant;
+        const nm = btn.dataset.deleteName;
+        const rm = btn.dataset.deleteRoom;
+        const warn = rm
+          ? `HAPUS PERMANEN akun ${nm}?\n\nPenghuni ini sedang menempati Kamar ${rm}. Kamar ${rm} akan otomatis dikosongkan dan seluruh riwayat tagihan/tiket/notifikasinya ikut terhapus dari MySQL.`
+          : `HAPUS PERMANEN akun ${nm} dari database MySQL? Seluruh riwayat tagihan, tiket, dan notifikasinya ikut terhapus.`;
+        if (!confirm(warn)) return;
+        const res = await KosKuData.deleteTenant(id);
+        if (!res.ok) return showToast(res.error || 'Gagal menghapus penghuni.', 'terracotta');
+        showToast(res.message, 'terracotta');
+        renderHeader();
+        renderMain(false);
+        renderBottomSheetContent();
+      });
+    });
+  }
+
+  // --- ADMIN: BUAT AKUN PENGHUNI BARU (+ OPSIONAL LANGSUNG ASSIGN KAMAR) ---
+  else if (type === 'create-tenant') {
+    const vacantRooms = (KosKuData.state.rooms || []).filter(r => !r.penghuni && r.statusKamar !== 'PERBAIKAN');
+    const applicants = KosKuData.state.pendingApplicants || [];
+    const todayStr = new Date().toISOString().slice(0, 10);
+    const defaultPw = generateInitialPassword();
+
+    container.innerHTML = `
+      <div class="sheet-header">
+        <div class="sheet-header-left">
+          <div class="sheet-room-badge">${SVG.user}</div>
+          <div>
+            <h2 class="sheet-title" id="sheet-title">Tambah Akun Penghuni Baru</h2>
+            <p class="sheet-subtitle">Buat akun login sekaligus atur kontrak &amp; penempatan kamar</p>
+          </div>
+        </div>
+        <button type="button" class="sheet-close-btn" id="btn-sheet-close" aria-label="Tutup">${SVG.close}</button>
+      </div>
+
+      ${applicants.length > 0 ? `
+        <div class="demo-accounts-box">
+          <span class="demo-box-title">Isi Cepat dari Pengajuan Calon Penghuni (${applicants.length})</span>
+          <div class="demo-chips-grid">
+            ${applicants.map(a => `
+              <button type="button" class="demo-account-chip" data-ct-applicant="${esc(a.id)}">
+                <div class="demo-chip-left">
+                  <span class="demo-chip-circle">${getInitials(a.nama)}</span>
+                  <div>
+                    <span class="demo-chip-name">${esc(a.nama)}</span>
+                    <span class="demo-chip-meta">${esc(a.noHp)} • ${esc(a.catatan)}</span>
+                  </div>
+                </div>
+                <span class="demo-chip-arrow">Pilih</span>
+              </button>
+            `).join('')}
+          </div>
+        </div>
+      ` : ''}
+
+      <form id="form-create-tenant" class="form-stack">
+        <input type="hidden" id="ct-applicant-id" value="" />
+
+        <div class="field-group">
+          <label class="field-label" for="ct-nama">Nama Lengkap Penghuni</label>
+          <div class="matte-input-wrap">${SVG.user}<input id="ct-nama" class="matte-input" type="text" placeholder="contoh: Salsa Maulida" required /></div>
+        </div>
+
+        <div class="room-quick-metrics">
+          <div class="field-group">
+            <label class="field-label" for="ct-hp">No. WhatsApp</label>
+            <div class="matte-input-wrap"><input id="ct-hp" class="matte-input tabular" type="tel" placeholder="0812-xxxx-xxxx" required /></div>
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="ct-username">Username Login</label>
+            <div class="matte-input-wrap"><input id="ct-username" class="matte-input" type="text" placeholder="contoh: salsa" required /></div>
+          </div>
+        </div>
+
+        <div class="field-group">
+          <label class="field-label" for="ct-password">Kata Sandi Awal Akun (dibagikan ke penghuni)</label>
+          <div class="matte-input-wrap">
+            ${SVG.lock}
+            <input id="ct-password" class="matte-input tabular" type="text" value="${esc(defaultPw)}" required />
+            <button type="button" class="pw-toggle-btn" id="btn-ct-gen-pw">Acak</button>
+          </div>
+        </div>
+
+        <div class="room-quick-metrics">
+          <div class="field-group">
+            <label class="field-label" for="ct-tgl-masuk">Tanggal Masuk</label>
+            <div class="matte-input-wrap"><input id="ct-tgl-masuk" class="matte-input tabular" type="date" value="${todayStr}" required /></div>
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="ct-durasi">Durasi Kontrak</label>
+            <div class="matte-input-wrap">
+              <select id="ct-durasi" class="matte-select">
+                <option value="12" selected>12 Bulan</option>
+                <option value="6">6 Bulan</option>
+                <option value="3">3 Bulan</option>
+                <option value="1">1 Bulan</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <div class="room-quick-metrics">
+          <div class="field-group">
+            <label class="field-label" for="ct-room">Tempatkan ke Kamar (Opsional)</label>
+            <div class="matte-input-wrap">
+              <select id="ct-room" class="matte-select">
+                <option value="">-- Belum ditempatkan dulu --</option>
+                ${vacantRooms.map(r => `<option value="${esc(r.nomor)}">Kamar ${esc(r.nomor)} (Lt. ${r.lantai} • ${esc(r.tipe)} • ${formatRupiah(r.hargaSewa)})</option>`).join('')}
+              </select>
+            </div>
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="ct-bill-status">Tagihan Bulan Pertama</label>
+            <div class="matte-input-wrap">
+              <select id="ct-bill-status" class="matte-select">
+                <option value="BELUM_BAYAR">Belum Bayar (Terbitkan Tagihan)</option>
+                <option value="LUNAS">Lunas (Bayar saat Check-in)</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <button type="submit" class="btn-primary-matte">Buat Akun Penghuni</button>
+      </form>
+    `;
+
+    const namaInp = document.getElementById('ct-nama');
+    const userInp = document.getElementById('ct-username');
+    const hpInp = document.getElementById('ct-hp');
+    const pwInp = document.getElementById('ct-password');
+    const appInp = document.getElementById('ct-applicant-id');
+    let editedUser = false;
+
+    userInp?.addEventListener('input', () => { editedUser = true; });
+    namaInp?.addEventListener('input', () => {
+      if (editedUser || !userInp) return;
+      userInp.value = namaInp.value.trim().toLowerCase().split(/\s+/)[0]?.replace(/[^a-z0-9]/g, '') || '';
+    });
+    document.getElementById('btn-ct-gen-pw')?.addEventListener('click', () => {
+      if (pwInp) pwInp.value = generateInitialPassword();
+    });
+    container.querySelectorAll('[data-ct-applicant]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const a = applicants.find(x => x.id === btn.dataset.ctApplicant);
+        if (!a) return;
+        if (namaInp) namaInp.value = a.nama;
+        if (userInp) userInp.value = a.username;
+        if (hpInp) hpInp.value = a.noHp;
+        if (appInp) appInp.value = a.id;
+        editedUser = true;
+      });
+    });
+
+    document.getElementById('form-create-tenant')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const res = await KosKuData.createTenant({
+        nama: namaInp?.value.trim(),
+        username: userInp?.value.trim(),
+        password: pwInp?.value.trim(),
+        noHp: hpInp?.value.trim(),
+        tanggalMasuk: document.getElementById('ct-tgl-masuk')?.value || todayStr,
+        durasiBulan: document.getElementById('ct-durasi')?.value || '12',
+        roomNo: document.getElementById('ct-room')?.value || '',
+        statusAwal: document.getElementById('ct-bill-status')?.value || 'BELUM_BAYAR',
+        applicantId: appInp?.value || '',
+      });
+      if (!res.ok) return showToast(res.error || 'Gagal membuat akun penghuni.', 'terracotta');
+      showToast(res.message);
+      renderHeader();
+      renderMain(false);
+      if (res.createdAccount) {
+        openBottomSheet({ type: 'account-created', account: res.createdAccount });
+      } else {
+        closeBottomSheet();
+      }
+    });
+  }
+
+  // --- ADMIN: KARTU KREDENSIAL AKUN BARU (SIAP BAGIKAN KE PENGHUNI) ---
+  else if (type === 'account-created' && UI.activeSheet.account) {
+    const acc = UI.activeSheet.account;
+    const kosName = KosKuData.getKosInfo().nama_kos || 'KosKu';
+    const loginUrl = window.location.origin + (KOSKU_CTX || '/');
+    const waText = `Halo ${acc.nama}, akun penghuni ${kosName} kamu sudah aktif!\n`
+      + (acc.roomNo ? `Kamar: ${acc.roomNo}\n` : '')
+      + `Masa Sewa: ${acc.periodeMulai} – ${acc.periodeAkhir} (${acc.durasiBulan} bulan)\n`
+      + `Portal Login: ${loginUrl}\n`
+      + `Username: ${acc.username}\n`
+      + `Kata Sandi Awal: ${acc.password}\n`
+      + `Silakan login dan segera ganti kata sandi di menu Profil.`;
+
+    container.innerHTML = `
+      <div class="sheet-header">
+        <div class="sheet-header-left">
+          <div class="sheet-room-badge" style="background:var(--sage);color:var(--cream);">${SVG.checkCircle}</div>
+          <div>
+            <h2 class="sheet-title" id="sheet-title">Akun Penghuni Siap Dipakai</h2>
+            <p class="sheet-subtitle">Bagikan detail login ini kepada penghuni baru</p>
+          </div>
+        </div>
+        <button type="button" class="sheet-close-btn" id="btn-sheet-close" aria-label="Tutup">${SVG.close}</button>
+      </div>
+
+      <div class="receipt-box">
+        <div class="receipt-amount-banner">
+          <span>Kredensial Login Penghuni</span>
+          <strong class="tabular">@${esc(acc.username)}</strong>
+        </div>
+        <div class="receipt-kv-list">
+          <div class="receipt-kv"><span>Nama Penghuni</span><strong>${esc(acc.nama)}</strong></div>
+          <div class="receipt-kv"><span>Kamar</span><strong class="tabular">${acc.roomNo ? `Kamar ${esc(acc.roomNo)}` : 'Belum ditempatkan'}</strong></div>
+          <div class="receipt-kv"><span>Masa Sewa</span><strong class="tabular">${esc(acc.periodeMulai)} – ${esc(acc.periodeAkhir)}</strong></div>
+          <div class="receipt-kv"><span>Username</span><strong class="tabular">${esc(acc.username)}</strong></div>
+          <div class="receipt-kv"><span>Kata Sandi Awal</span><strong class="tabular" style="color:var(--sage-deep);">${esc(acc.password)}</strong></div>
+        </div>
+      </div>
+
+      <button type="button" class="btn-primary-matte" id="btn-copy-new-account">Salin Info Akun (Siap Kirim WhatsApp)</button>
+      <button type="button" class="ticket-action-btn secondary" style="width:100%;padding:12px;" id="btn-done-new-account">Selesai</button>
+    `;
+
+    document.getElementById('btn-copy-new-account')?.addEventListener('click', () => {
+      if (navigator.clipboard?.writeText) navigator.clipboard.writeText(waText).catch(() => {});
+      showToast('Info login penghuni disalin! Tinggal paste ke WhatsApp.');
+    });
+    document.getElementById('btn-done-new-account')?.addEventListener('click', closeBottomSheet);
+  }
+
   // --- ADMIN: ASSIGN PENGHUNI KE KAMAR KOSONG ---
   else if (type === 'assign-tenant' && room) {
     const applicants = KosKuData.state.pendingApplicants || [];
+    const unassigned = KosKuData.getUnassignedActiveTenants();
     const pickedId = UI.activeSheet.pickedApplicantId || null;
+    const preselectExistingId = UI.activeSheet.preselectExistingId || '';
+    const todayStr = new Date().toISOString().slice(0, 10);
+    const defaultPw = generateInitialPassword();
 
     container.innerHTML = `
       <div class="sheet-header">
@@ -2158,12 +2574,32 @@ function renderBottomSheetContent() {
         <button type="button" class="sheet-close-btn" id="btn-sheet-close" aria-label="Tutup">${SVG.close}</button>
       </div>
 
+      ${unassigned.length > 0 ? `
+        <div class="demo-accounts-box">
+          <span class="demo-box-title">Tempatkan Akun Penghuni yang Sudah Ada (${unassigned.length})</span>
+          <div class="demo-chips-grid">
+            ${unassigned.map(u => `
+              <button type="button" class="demo-account-chip" data-assign-user-now="${esc(u.id)}" style="${preselectExistingId === u.id ? 'border-color:var(--sage);background:#FFFFFF;' : ''}">
+                <div class="demo-chip-left">
+                  <span class="demo-chip-circle">${getInitials(u.nama)}</span>
+                  <div>
+                    <span class="demo-chip-name">${esc(u.nama)}</span>
+                    <span class="demo-chip-meta">@${esc(u.username)} • ${esc(u.noHp)} • Kontrak ${u.durasiBulan} bln</span>
+                  </div>
+                </div>
+                <span class="demo-chip-arrow">Tempatkan →</span>
+              </button>
+            `).join('')}
+          </div>
+        </div>
+      ` : ''}
+
       ${applicants.length > 0 ? `
         <div class="demo-accounts-box">
-          <span class="demo-box-title">Pilih Cepat dari Calon Penghuni (${applicants.length})</span>
+          <span class="demo-box-title">Atau Pilih dari Calon Penghuni (${applicants.length})</span>
           <div class="demo-chips-grid">
             ${applicants.map(a => `
-              <button type="button" class="demo-account-chip" data-pick-applicant="${a.id}" style="${pickedId === a.id ? 'border-color:var(--sage);background:#FFFFFF;' : ''}">
+              <button type="button" class="demo-account-chip" data-pick-applicant="${esc(a.id)}" style="${pickedId === a.id ? 'border-color:var(--sage);background:#FFFFFF;' : ''}">
                 <div class="demo-chip-left">
                   <span class="demo-chip-circle">${getInitials(a.nama)}</span>
                   <div>
@@ -2182,7 +2618,7 @@ function renderBottomSheetContent() {
         <input type="hidden" id="asg-applicant-id" value="${esc(pickedId || '')}" />
 
         <div class="field-group">
-          <label class="field-label" for="asg-nama">Nama Lengkap Penghuni</label>
+          <label class="field-label" for="asg-nama">Buat Akun Baru — Nama Lengkap Penghuni</label>
           <div class="matte-input-wrap">
             ${SVG.user}
             <input id="asg-nama" class="matte-input" type="text" placeholder="contoh: Salsa Maulida" required />
@@ -2191,7 +2627,7 @@ function renderBottomSheetContent() {
 
         <div class="room-quick-metrics">
           <div class="field-group">
-            <label class="field-label" for="asg-username">Username Login (Sandi: 123)</label>
+            <label class="field-label" for="asg-username">Username Login</label>
             <div class="matte-input-wrap">
               <input id="asg-username" class="matte-input" type="text" placeholder="contoh: salsa" required />
             </div>
@@ -2205,36 +2641,51 @@ function renderBottomSheetContent() {
           </div>
         </div>
 
+        <div class="field-group">
+          <label class="field-label" for="asg-password">Kata Sandi Awal Akun Penghuni</label>
+          <div class="matte-input-wrap">
+            ${SVG.lock}
+            <input id="asg-password" class="matte-input tabular" type="text" value="${esc(defaultPw)}" required />
+            <button type="button" class="pw-toggle-btn" id="btn-asg-gen-pw">Acak</button>
+          </div>
+        </div>
+
         <div class="room-quick-metrics">
           <div class="field-group">
-            <label class="field-label" for="asg-durasi">Durasi Kontrak Sewa</label>
+            <label class="field-label" for="asg-tgl-masuk">Tanggal Masuk</label>
+            <div class="matte-input-wrap"><input id="asg-tgl-masuk" class="matte-input tabular" type="date" value="${todayStr}" required /></div>
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="asg-durasi">Durasi Kontrak</label>
             <div class="matte-input-wrap">
               <select id="asg-durasi" class="matte-select">
                 <option value="12">12 Bulan</option>
                 <option value="6">6 Bulan</option>
                 <option value="3">3 Bulan</option>
-              </select>
-            </div>
-          </div>
-
-          <div class="field-group">
-            <label class="field-label" for="asg-bill-status">Status Tagihan Awal</label>
-            <div class="matte-input-wrap">
-              <select id="asg-bill-status" class="matte-select">
-                <option value="BELUM_BAYAR">Belum Bayar (Terbitkan Tagihan)</option>
-                <option value="LUNAS">Lunas (Bayar saat Check-in)</option>
+                <option value="1">1 Bulan</option>
               </select>
             </div>
           </div>
         </div>
 
-        <button type="submit" class="btn-primary-matte">Simpan & Tempatkan di Kamar ${room.nomor}</button>
+        <div class="field-group">
+          <label class="field-label" for="asg-bill-status">Status Tagihan Awal</label>
+          <div class="matte-input-wrap">
+            <select id="asg-bill-status" class="matte-select">
+              <option value="BELUM_BAYAR">Belum Bayar (Terbitkan Tagihan)</option>
+              <option value="LUNAS">Lunas (Bayar saat Check-in)</option>
+            </select>
+          </div>
+        </div>
+
+        <button type="submit" class="btn-primary-matte">Buat Akun &amp; Tempatkan di Kamar ${room.nomor}</button>
       </form>
     `;
 
     const namaInp = document.getElementById('asg-nama');
     const userInp = document.getElementById('asg-username');
     const hpInp = document.getElementById('asg-hp');
+    const pwInp = document.getElementById('asg-password');
     const appIdInp = document.getElementById('asg-applicant-id');
 
     let userManuallyEdited = false;
@@ -2242,6 +2693,24 @@ function renderBottomSheetContent() {
     namaInp?.addEventListener('input', () => {
       if (userManuallyEdited || !userInp) return;
       userInp.value = namaInp.value.trim().toLowerCase().split(/\s+/)[0]?.replace(/[^a-z0-9]/g, '') || '';
+    });
+    document.getElementById('btn-asg-gen-pw')?.addEventListener('click', () => {
+      if (pwInp) pwInp.value = generateInitialPassword();
+    });
+
+    container.querySelectorAll('[data-assign-user-now]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const statusAwal = document.getElementById('asg-bill-status')?.value || 'BELUM_BAYAR';
+        const res = await KosKuData.assignTenantToRoom(room.nomor, {
+          existingUserId: btn.dataset.assignUserNow,
+          statusAwal,
+        });
+        if (!res.ok) return showToast(res.error || 'Gagal menempatkan penghuni.', 'terracotta');
+        showToast(res.message);
+        closeBottomSheet();
+        renderHeader();
+        renderMain(false);
+      });
     });
 
     container.querySelectorAll('[data-pick-applicant]').forEach(btn => {
@@ -2265,30 +2734,39 @@ function renderBottomSheetContent() {
       e.preventDefault();
       const nama = namaInp?.value.trim();
       const username = userInp?.value.trim();
+      const password = pwInp?.value.trim();
       const noHp = hpInp?.value.trim();
+      const tanggalMasuk = document.getElementById('asg-tgl-masuk')?.value || todayStr;
+      const durasiBulan = document.getElementById('asg-durasi')?.value || '12';
       const statusAwal = document.getElementById('asg-bill-status')?.value || 'BELUM_BAYAR';
       const applicantId = appIdInp?.value || null;
 
-      if (!nama || !username) {
-        return showToast('Nama lengkap dan username wajib diisi.', 'terracotta');
+      if (!nama || !username || !password) {
+        return showToast('Nama, username, dan kata sandi awal wajib diisi.', 'terracotta');
       }
 
       const res = await KosKuData.assignTenantToRoom(room.nomor, {
-        nama, username, noHp, statusAwal, applicantId,
+        nama, username, password, noHp, tanggalMasuk, durasiBulan, statusAwal, applicantId,
       });
       if (!res.ok) return showToast(res.error || 'Gagal menempatkan penghuni.', 'terracotta');
 
-      showToast(`${nama} berhasil ditempatkan di Kamar ${room.nomor}! Login: @${username} (sandi: 123)`);
-      closeBottomSheet();
+      showToast(res.message);
       renderHeader();
       renderMain(false);
+      if (res.createdAccount) {
+        openBottomSheet({ type: 'account-created', account: res.createdAccount });
+      } else {
+        closeBottomSheet();
+      }
     });
   }
 
   // --- PENGHUNI: BAYAR TAGIHAN ---
   else if (type === 'pay-bill' && room && room.tagihan) {
     const bill = room.tagihan;
-    const method = PAYMENT_METHODS.find(m => m.id === UI.selectedPayMethod) || PAYMENT_METHODS[1];
+    const payMethods = KosKuData.getPaymentMethods();
+    const method = payMethods.find(m => m.id === UI.selectedPayMethod) || payMethods[0];
+    if (!method) return;
     const baseTotal = bill.totalTagihan || bill.nominal;
     const fee = method.calcFee(baseTotal);
     const totalPay = baseTotal + fee;
@@ -2306,10 +2784,10 @@ function renderBottomSheetContent() {
       </div>
 
       <div class="pay-methods-stack">
-        ${PAYMENT_METHODS.map(m => {
+        ${payMethods.map(m => {
           const mFee = m.calcFee(baseTotal);
           return `
-            <button type="button" class="pay-method-option ${UI.selectedPayMethod === m.id ? 'active' : ''}" data-pay-method="${m.id}">
+            <button type="button" class="pay-method-option ${method.id === m.id ? 'active' : ''}" data-pay-method="${esc(m.id)}">
               <div>
                 <span class="pay-method-name">${esc(m.nama)}</span>
                 <span class="pay-method-detail">${esc(m.detail)}</span>
@@ -2391,21 +2869,12 @@ function renderBottomSheetContent() {
       </div>
 
       <p class="ticket-desc" style="text-align:center;">
-        Tip Demo: Masuk ke <strong>Mode Admin → Keuangan</strong> untuk menyetujui pembayaran ini secara langsung!
+        Admin akan memverifikasi pembayaran kamu maksimal 1×24 jam. Hubungi pengelola (${esc(KosKuData.state.adminAccount?.noHp || '-')}) bila perlu konfirmasi cepat.
       </p>
-      <button type="button" class="btn-primary-matte" id="btn-jump-admin-verify">Buka Mode Admin untuk Verifikasi →</button>
+      <button type="button" class="btn-primary-matte" id="btn-close-verify-status">Mengerti</button>
     `;
 
-    document.getElementById('btn-jump-admin-verify')?.addEventListener('click', async () => {
-      UI.adminTab = 'keuangan';
-      const res = await KosKuData.authenticate('ADMIN', 'admin', 'admin123');
-      if (res.ok && KosKuData.state.session) {
-        syncSessionFromServer();
-        loginAs(UI.session);
-      } else {
-        showToast(res.error || 'Gagal beralih ke Mode Admin.', 'terracotta');
-      }
-    });
+    document.getElementById('btn-close-verify-status')?.addEventListener('click', closeBottomSheet);
   }
 
   // --- PENGHUNI: BUAT KOMPLAIN KERUSAKAN ---
@@ -2479,8 +2948,10 @@ function renderBottomSheetContent() {
 
   // --- PENGHUNI: PESAN LAYANAN ---
   else if (type === 'create-service' && room) {
-    const selectedId = UI.activeSheet.serviceId || SERVICE_CATALOG[0].id;
-    const srv = SERVICE_CATALOG.find(s => s.id === selectedId) || SERVICE_CATALOG[0];
+    const services = KosKuData.getServiceCatalog();
+    const selectedId = UI.activeSheet.serviceId || services[0]?.id;
+    const srv = services.find(s => s.id === selectedId) || services[0];
+    if (!srv) return;
 
     container.innerHTML = `
       <div class="sheet-header">
@@ -2488,7 +2959,7 @@ function renderBottomSheetContent() {
           <div class="sheet-room-badge tabular">${room.nomor}</div>
           <div>
             <h2 class="sheet-title" id="sheet-title">Pesan Layanan Kamar</h2>
-            <p class="sheet-subtitle">Pilih layanan tambahan dari katalog KosKu</p>
+            <p class="sheet-subtitle">Pilih layanan tambahan dari katalog ${esc(KosKuData.getKosInfo().nama_kos || 'KosKu')}</p>
           </div>
         </div>
         <button type="button" class="sheet-close-btn" id="btn-sheet-close" aria-label="Tutup">${SVG.close}</button>
@@ -2496,8 +2967,8 @@ function renderBottomSheetContent() {
 
       <form id="form-service" class="form-stack">
         <div class="pay-methods-stack">
-          ${SERVICE_CATALOG.map(s => `
-            <button type="button" class="pay-method-option ${s.id === srv.id ? 'active' : ''}" data-pick-srv="${s.id}">
+          ${services.map(s => `
+            <button type="button" class="pay-method-option ${s.id === srv.id ? 'active' : ''}" data-pick-srv="${esc(s.id)}">
               <div>
                 <span class="pay-method-name">${esc(s.nama)}</span>
                 <span class="pay-method-detail">${esc(s.estimasi)}</span>
@@ -2539,14 +3010,15 @@ function renderBottomSheetContent() {
   }
 
   // --- PENGHUNI: NOTIFICATIONS SHEET ---
-  else if (type === 'notifications' && room) {
-    const notifs = KosKuData.getNotificationsForRoom(room.nomor);
+  else if (type === 'notifications') {
+    const roomNo = room ? room.nomor : '';
+    const notifs = KosKuData.getNotificationsForRoom(roomNo);
     container.innerHTML = `
       <div class="sheet-header">
         <div class="sheet-header-left">
           <div class="sheet-room-badge">${SVG.bell}</div>
           <div>
-            <h2 class="sheet-title" id="sheet-title">Notifikasi Kamar ${room.nomor}</h2>
+            <h2 class="sheet-title" id="sheet-title">${roomNo ? `Notifikasi Kamar ${roomNo}` : 'Notifikasi Saya'}</h2>
             <p class="sheet-subtitle">${notifs.filter(n => !n.isRead).length} belum dibaca</p>
           </div>
         </div>
@@ -2625,6 +3097,7 @@ function renderBottomSheetContent() {
   else if (type === 'profile' && UI.session) {
     const isAdmin = UI.session.role === 'ADMIN';
     const userRoom = !isAdmin ? KosKuData.getRoomByNo(UI.session.roomNo) : null;
+    const demoAccs = KosKuData.state.demoAccounts || [];
 
     container.innerHTML = `
       <div class="sheet-header">
@@ -2632,7 +3105,7 @@ function renderBottomSheetContent() {
           <div class="sheet-room-badge">${getInitials(UI.session.nama)}</div>
           <div>
             <h2 class="sheet-title" id="sheet-title">${esc(UI.session.nama)}</h2>
-            <p class="sheet-subtitle">${isAdmin ? 'Admin Pengelola KosKu' : `Penghuni Kamar ${userRoom?.nomor} (${userRoom?.tipe})`}</p>
+            <p class="sheet-subtitle">${isAdmin ? esc(KosKuData.state.adminAccount?.jabatan || 'Admin Pengelola') : (userRoom ? `Penghuni Kamar ${userRoom.nomor} (${userRoom.tipe})` : 'Penghuni • Belum Ditempatkan')}</p>
           </div>
         </div>
         <button type="button" class="sheet-close-btn" id="btn-sheet-close" aria-label="Tutup">${SVG.close}</button>
@@ -2641,7 +3114,7 @@ function renderBottomSheetContent() {
       <div class="receipt-box">
         <div class="receipt-kv-list">
           <div class="receipt-kv"><span>Username</span><strong>@${esc(UI.session.username)}</strong></div>
-          <div class="receipt-kv"><span>No. WhatsApp</span><strong class="tabular">${esc(isAdmin ? KosKuData.state.adminAccount.noHp : userRoom?.penghuni?.noHp)}</strong></div>
+          <div class="receipt-kv"><span>No. WhatsApp</span><strong class="tabular">${esc(isAdmin ? KosKuData.state.adminAccount.noHp : (userRoom?.penghuni?.noHp || UI.session.noHp || '-'))}</strong></div>
           ${!isAdmin && userRoom ? `<div class="receipt-kv"><span>Masa Sewa</span><strong class="tabular">${esc(userRoom.penghuni.periodeMulai)} – ${esc(userRoom.penghuni.periodeAkhir)}</strong></div>` : ''}
         </div>
       </div>
@@ -2657,35 +3130,22 @@ function renderBottomSheetContent() {
         </form>
       </div>
 
-      <div class="demo-accounts-box">
-        <span class="demo-box-title">Ganti Mode / Akun Cepat</span>
-        <div class="profile-switch-list">
-          ${isAdmin ? `
-            <button type="button" class="demo-account-chip" data-quick-switch="PENGHUNI:raissa:123">
-              <div class="demo-chip-left">
-                <span class="demo-chip-circle tabular">103</span>
-                <div><span class="demo-chip-name">Pratinjau Penghuni (Raissa)</span><span class="demo-chip-meta">Lihat tampilan Mode Penghuni</span></div>
-              </div>
-              <span class="demo-chip-arrow">Buka →</span>
-            </button>
-            <button type="button" class="demo-account-chip" data-quick-switch="PENGHUNI:dina:123">
-              <div class="demo-chip-left">
-                <span class="demo-chip-circle tabular" style="background:var(--terracotta);color:var(--offwhite);">102</span>
-                <div><span class="demo-chip-name">Pratinjau Penghuni (Dina)</span><span class="demo-chip-meta">Tagihan belum bayar</span></div>
-              </div>
-              <span class="demo-chip-arrow">Buka →</span>
-            </button>
-          ` : `
-            <button type="button" class="demo-account-chip" data-quick-switch="ADMIN:admin:admin123">
-              <div class="demo-chip-left">
-                <span class="demo-chip-circle">AD</span>
-                <div><span class="demo-chip-name">Beralih ke Mode Admin</span><span class="demo-chip-meta">Roda Kamar Vertikal & Keuangan</span></div>
-              </div>
-              <span class="demo-chip-arrow">Buka →</span>
-            </button>
-          `}
+      ${isAdmin && demoAccs.length > 0 ? `
+        <div class="demo-accounts-box">
+          <span class="demo-box-title">Pratinjau Akun Penghuni (Demo)</span>
+          <div class="profile-switch-list">
+            ${demoAccs.slice(0, 2).map(a => `
+              <button type="button" class="demo-account-chip" data-quick-switch="PENGHUNI:${esc(a.username)}:123">
+                <div class="demo-chip-left">
+                  <span class="demo-chip-circle tabular">${esc(a.roomNo)}</span>
+                  <div><span class="demo-chip-name">${esc(a.nama)}</span><span class="demo-chip-meta">Kamar ${esc(a.roomNo)} (${esc(a.tipe)})</span></div>
+                </div>
+                <span class="demo-chip-arrow">Buka →</span>
+              </button>
+            `).join('')}
+          </div>
         </div>
-      </div>
+      ` : ''}
 
       <button type="button" class="ticket-action-btn danger" style="width:100%;padding:13px;display:inline-flex;align-items:center;justify-content:center;gap:8px;" id="btn-logout-now">
         ${SVG.logout}
