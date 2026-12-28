@@ -1,13 +1,3 @@
----
-title: KosKu
-emoji: 🏠
-colorFrom: green
-colorTo: yellow
-sdk: docker
-app_port: 7860
-pinned: false
----
-
 # KosKu
 
 Aplikasi web manajemen kos berbasis Object-Oriented Programming (Java Servlet + JSP + Organic UI, Maven, Apache Tomcat 10.1/11) dengan penyimpanan database **MySQL / MariaDB** (XAMPP phpMyAdmin untuk lokal, atau MySQL Cloud untuk deploy).

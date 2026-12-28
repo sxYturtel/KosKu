@@ -17,16 +17,16 @@ RUN rm -rf /usr/local/tomcat/webapps/* \
 COPY --from=builder /app/target/KosKu.war /tmp/ROOT.war
 RUN cd /usr/local/tomcat/webapps/ROOT && jar -xf /tmp/ROOT.war && rm -f /tmp/ROOT.war
 
-# Izinkan user non-root (UID 1000, syarat keamanan Hugging Face Spaces) menulis log, work JSP, conf, & /data
+# Izinkan user non-root (UID 1000) menulis log, work JSP, conf, & /data
 RUN chmod -R a+rwX /usr/local/tomcat /data
 
-# Default port 7860 untuk Hugging Face Spaces (tetap otomatis mengikuti env PORT di platform lain)
-ENV PORT=7860
+# Default port 8080 untuk Azure Container Apps / App Service / Dokploy
+ENV PORT=8080
 ENV KOSKU_DATA_DIR=/data
 ENV TZ=Asia/Jakarta
-ENV CATALINA_OPTS="-Duser.timezone=Asia/Jakarta -Xms256m -Xmx1024m"
+ENV CATALINA_OPTS="-Duser.timezone=Asia/Jakarta -Xms256m -Xmx768m"
 
 USER 1000
-EXPOSE 7860
+EXPOSE 8080
 
-CMD ["sh", "-c", "sed -i -E \"s/Connector port=\\\"[0-9]+\\\"/Connector port=\\\"${PORT:-7860}\\\"/\" /usr/local/tomcat/conf/server.xml && exec catalina.sh run"]
+CMD ["sh", "-c", "sed -i -E \"s/Connector port=\\\"[0-9]+\\\"/Connector port=\\\"${PORT:-8080}\\\"/\" /usr/local/tomcat/conf/server.xml && exec catalina.sh run"]
